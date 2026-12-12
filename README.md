@@ -1,4 +1,4 @@
-# raycast-hide-pro
+# Raycast Hide Pro
 
 [![CI](https://github.com/ysskrishna/raycast-hide-pro/actions/workflows/ci.yml/badge.svg)](https://github.com/ysskrishna/raycast-hide-pro/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/v/release/ysskrishna/raycast-hide-pro?label=release)](https://github.com/ysskrishna/raycast-hide-pro/releases)
