@@ -300,7 +300,7 @@ async function apply(values) {
         `\nRun \`raycast-hide-pro undo\` to turn them back on.`,
     );
     reportUnresolved(result.unresolved);
-    return 0;
+    return reportSkipped(result.skipped, 'apply');
   });
 }
 
@@ -320,6 +320,20 @@ function reportUnresolved(entries) {
       entries.map((entry) => `  ${label(entry)}`).join('\n') +
       '\nRun `raycast-hide-pro undo --include-unresolved` to turn them back on.',
   );
+}
+
+// Commands whose state could not be read are left as they are. Returns the
+// exit code: 1 when any were skipped.
+function reportSkipped(entries, action) {
+  if (entries.length === 0) return 0;
+  const includes = entries.map((entry) => `--include ${entry.extension}/${entry.command}`).join(' ');
+  console.error(
+    `\nSkipped ${commands(entries.length)}: could not read ${entries.length === 1 ? 'its' : 'their'} state, so ` +
+      `${entries.length === 1 ? 'it was' : 'they were'} left as ${entries.length === 1 ? 'it is' : 'they are'}:\n` +
+      entries.map((entry) => `  ${label(entry)}: ${entry.reason}`).join('\n') +
+      `\nRun this to try again: raycast-hide-pro ${action} ${includes}`,
+  );
+  return 1;
 }
 
 // --include and --exclude pick state entries for undo.
@@ -349,14 +363,14 @@ async function undo(values) {
   );
   if (!(await confirm(values, `Re-enable ${commands(entries.length)} in Raycast?`))) return nothingChanged();
   return withDriver(driver, async () => {
-    const { enabled, unresolved } = await undoState({
+    const { enabled, unresolved, skipped } = await undoState({
       driver,
       select,
       includeUnresolved: values['include-unresolved'],
     });
     console.log(`\nRe-enabled ${commands(enabled.length)} that raycast-hide-pro had disabled.`);
     reportUnresolved(unresolved);
-    return 0;
+    return reportSkipped(skipped, 'undo');
   });
 }
 

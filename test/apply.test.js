@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { availableDriver, createFakeDriver } from '../lib/apply/driver.js';
 import { buildPlan } from '../lib/apply/plan.js';
-import { applyPlan, undoState } from '../lib/apply/run.js';
+import { applyPlan, ReadError, undoState } from '../lib/apply/run.js';
 import { createSettingsDriver } from '../lib/apply/settings-driver.js';
 import { readState, writeState } from '../lib/state.js';
 
@@ -111,7 +111,7 @@ test('an interrupted apply keeps its record, and undo turns it back on only when
 
   // A pending command that is still on was never changed: the record is dropped.
   const { path, driver, ctl } = await interrupt(() => ({ onSet: boom }));
-  assert.deepEqual(await undoState({ driver, path }), { enabled: [], unresolved: [] });
+  assert.deepEqual(await undoState({ driver, path }), { enabled: [], unresolved: [], skipped: [] });
   assert.deepEqual([ctl.sets, await pending(path)], [[], []]);
   const rerun = await interrupt(() => ({ onSet: boom }));
   const applied = await applyPlan({ plan, driver: rerun.driver, path: rerun.path });
@@ -124,25 +124,50 @@ test('an interrupted apply keeps its record, and undo turns it back on only when
   assert.deepEqual(untouched.disabledIds(), []);
 });
 
-test('undo can be limited to some of the disabled commands', async () => {
+test('undo can be limited, and a command that cannot be read is skipped by apply and undo', async () => {
   const path = await tempState();
-  const driver = createFakeDriver();
+  let unreadable = 'quick';
+  const onRead = (cmd) => {
+    if (cmd.command === unreadable) throw new ReadError('cannot read');
+  };
+  const driver = createFakeDriver({ onRead });
+  // Apply goes on past the unreadable command and leaves it on and unrecorded.
+  const applied = await applyPlan({ plan: buildPlan(report), driver, path });
+  assert.deepEqual(applied.disabled.map((cmd) => cmd.command), ['chat', 'create']);
+  assert.deepEqual(applied.skipped.map((cmd) => [cmd.command, cmd.reason]), [['quick', 'cannot read']]);
+  assert.deepEqual(driver.disabledIds(), ['ai/chat', 'notes/create']);
+
+  unreadable = 'create';
+  const again = await applyPlan({ plan: buildPlan(report), driver, path });
+  assert.deepEqual(again.disabled.map((cmd) => cmd.command), ['quick']);
+  // Undo keeps the entry it cannot read and restores the rest.
+  const undone = await undoState({ driver, path });
+  assert.deepEqual(undone.enabled.map((entry) => entry.command), ['chat', 'quick']);
+  assert.deepEqual(undone.skipped.map((entry) => entry.command), ['create']);
+  assert.deepEqual((await readState(path)).disabled.map((entry) => entry.command), ['create']);
+
+  unreadable = null;
   await applyPlan({ plan: buildPlan(report), driver, path });
   const select = (entry) => entry.command === 'quick';
   const { enabled } = await undoState({ driver, path, select });
   assert.deepEqual(enabled.map((entry) => entry.command), ['quick']);
   assert.deepEqual(driver.disabledIds(), ['ai/chat', 'notes/create']);
-  assert.deepEqual((await readState(path)).disabled.map((entry) => entry.command), ['chat', 'create']);
+  assert.deepEqual((await readState(path)).disabled.map((entry) => entry.command), ['create', 'chat']);
 });
 
-test('the Settings driver explains missing access, reuses a fresh read and can be stopped', async () => {
+test('the Settings driver explains missing access, retries reads, reuses a fresh read and can be stopped', async () => {
   assert.equal((await availableDriver({ platform: 'linux', env: {} })).reason, 'it needs macOS');
 
   const calls = [];
   let permission = { trusted: false, running: true };
+  let readFailures = 0;
   const run = async (action, input, { signal } = {}) => {
     calls.push([action, input]);
     if (action === 'permission') return permission;
+    if (action === 'is-enabled' && readFailures > 0) {
+      readFailures--;
+      throw new Error('the Raycast launcher closed');
+    }
     if (action === 'set-enabled' && input.enabled) {
       // Stands for a script that runs until it is killed.
       await new Promise((resolve) => signal.addEventListener('abort', resolve));
@@ -151,7 +176,7 @@ test('the Settings driver explains missing access, reuses a fresh read and can b
     if (action === 'is-enabled') return { enabled: true };
     return { ok: true, message: 'open' };
   };
-  const driver = createSettingsDriver({ run });
+  const driver = createSettingsDriver({ run, retryPauseMs: 0 });
   const status = await driver.check();
   assert.equal(status.ok, false);
   assert.match(status.message, /System Settings > Privacy & Security > Accessibility/);
@@ -160,6 +185,14 @@ test('the Settings driver explains missing access, reuses a fresh read and can b
   assert.deepEqual(await driver.check(), { ok: true, message: 'open' });
 
   const cmd = { extension: 'ai', extensionTitle: 'AI', command: 'chat', title: 'AI Chat' };
+  // A failed read is tried twice more, bringing Raycast back first.
+  const reads = () => calls.filter(([action]) => action === 'is-enabled').map(([, input]) => Boolean(input.retry));
+  readFailures = 2;
+  assert.equal(await driver.isEnabled(cmd), true);
+  assert.deepEqual(reads(), [false, true, true]);
+  readFailures = 3;
+  await assert.rejects(driver.isEnabled(cmd), (error) => error instanceof ReadError && /launcher closed/.test(error.message));
+  calls.length = 0;
   await driver.isEnabled(cmd);
   await driver.setEnabled(cmd, false);
   await driver.setEnabled(cmd, false);
