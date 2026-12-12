@@ -8,7 +8,7 @@ metadata:
   version: "2026.12.12"
 ---
 
-# raycast-hide-pro
+# Raycast Hide Pro
 
 Lists the Raycast commands that need Raycast Pro and disables them in the user's own Raycast settings, so free users stop seeing them in root search. raycast-hide-pro is an independent tool, not affiliated with Raycast. It only turns commands off and back on; it never changes what a Raycast plan includes, so never suggest that it can.
 

@@ -1,4 +1,4 @@
-# raycast-hide-pro
+# Raycast Hide Pro
 
 [![CI](https://github.com/ysskrishna/raycast-hide-pro/actions/workflows/ci.yml/badge.svg)](https://github.com/ysskrishna/raycast-hide-pro/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/v/release/ysskrishna/raycast-hide-pro?label=release)](https://github.com/ysskrishna/raycast-hide-pro/releases)
@@ -9,9 +9,9 @@
 
 A command-line tool for macOS that lists every Raycast extension and command, marks the ones that need Raycast Pro, and helps free users hide them from root search.
 
-raycast-hide-pro is an independent tool, not affiliated with or endorsed by Raycast. It reads the files of the Raycast app installed on your Mac and works only with your own Raycast settings. It does not modify Raycast, read its databases or keys, or change what your plan includes.
+Raycast Hide Pro is an independent tool, not affiliated with or endorsed by Raycast. It reads the files of the Raycast app installed on your Mac and works only with your own Raycast settings. It does not modify Raycast, read its databases or keys, or change what your plan includes.
 
-![raycast-hide-pro scan in a terminal: the AI extension's commands, most of them marked PRO with the reason, such as ai-chat, ai-commands or quick-ai](docs/screenshots/scan.png)
+![Raycast Hide Pro scan in a terminal: the AI extension's commands, most of them marked PRO with the reason, such as ai-chat, ai-commands or quick-ai](docs/screenshots/scan.png)
 
 ## Features
 
@@ -60,11 +60,11 @@ raycast-hide-pro undo --include-unresolved   # also re-enable commands an interr
 
 A dry run limited to two extensions lists the seven commands `apply` would disable there and changes nothing:
 
-![raycast-hide-pro apply --dry-run with --include notes and --include window-management, listing three Raycast Notes and four Window Management commands, then "Dry run: nothing was changed."](docs/screenshots/apply-dry-run.png)
+![Raycast Hide Pro apply --dry-run with --include notes and --include window-management, listing three Raycast Notes and four Window Management commands, then "Dry run: nothing was changed."](docs/screenshots/apply-dry-run.png)
 
 `undo` and `apply` for a single command, run against the real Raycast app:
 
-![raycast-hide-pro undo --yes then apply --yes for raycast-core/askManual: Ask Manual is re-enabled, then disabled again, with the hands-off notice shown before each change](docs/screenshots/undo-apply.gif)
+![Raycast Hide Pro undo --yes then apply --yes for raycast-core/askManual: Ask Manual is re-enabled, then disabled again, with the hands-off notice shown before each change](docs/screenshots/undo-apply.gif)
 
 Sample `scan` output, in text:
 
@@ -96,7 +96,7 @@ On Raycast 2.16.2, the app bundle has 41 built-in extensions. 31 of them have co
 
 `apply` records each command it disables, with the Raycast version, in `~/.config/raycast-hide-pro/state.json`. `undo` re-enables only the commands listed there, so commands you turned off yourself stay off.
 
-`apply` saves each command to the state file before changing it. If a run is interrupted and a saved command is still on, the entry is dropped. If it is off, raycast-hide-pro cannot tell whether it or you turned it off, so `apply` and `undo` leave it off, keep the entry and list it. Run `raycast-hide-pro undo --include-unresolved` to turn those commands back on too.
+`apply` saves each command to the state file before changing it. If a run is interrupted and a saved command is still on, the entry is dropped. If it is off, Raycast Hide Pro cannot tell whether it or you turned it off, so `apply` and `undo` leave it off, keep the entry and list it. Run `raycast-hide-pro undo --include-unresolved` to turn those commands back on too.
 
 If the state of a command cannot be read, for example because another window came to the front, it is tried again up to two times. If it still cannot be read, `apply` or `undo` leaves that command as it is, goes on with the rest, lists it at the end with the command to try it again, and exits with status 1. If three commands in a row cannot be read, or Raycast is no longer running, the run stops and reports what it did so far.
 
@@ -118,7 +118,7 @@ Raycast is looked up in `/Applications` and `~/Applications`, then through Spotl
 
 ## Troubleshooting
 
-- **System Settings comes to the front during a run.** When `apply` or `undo` searches for a screen-related command, such as one that sends a window to AI, Raycast may ask macOS for Screen Recording access, which opens System Settings. raycast-hide-pro does not need that access. You can dismiss the prompt or leave it; the run brings Raycast back and goes on, and any command it could not read is listed at the end. Run the same command again to finish those.
+- **System Settings comes to the front during a run.** When `apply` or `undo` searches for a screen-related command, such as one that sends a window to AI, Raycast may ask macOS for Screen Recording access, which opens System Settings. Raycast Hide Pro does not need that access. You can dismiss the prompt or leave it; the run brings Raycast back and goes on, and any command it could not read is listed at the end. Run the same command again to finish those.
 - **The run stops with "another app came to the front".** Another app took the front just before a click or key press, so the run stopped before sending it. Commands already changed are recorded in the state file; run the same command again to finish the rest.
 
 ## Use with an AI agent
@@ -146,7 +146,7 @@ Releases are tag-based; see [AGENTS.md](AGENTS.md#releases).
 
 ## Built and maintained by
 
-raycast-hide-pro is built and maintained by:
+Raycast Hide Pro is built and maintained by:
 
 | | Name | GitHub | Role |
 | --- | --- | --- | --- |
