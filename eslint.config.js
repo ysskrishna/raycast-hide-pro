@@ -22,4 +22,15 @@ export default [
       eqeqeq: ['error', 'smart'],
     },
   },
+  {
+    // Run by osascript as JavaScript for Automation, not by Node.
+    files: ['lib/apply/raycast-settings.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: { ObjC: 'readonly', $: 'readonly', Ref: 'readonly', delay: 'readonly' },
+    },
+    rules: {
+      'no-unused-vars': ['error', { varsIgnorePattern: '^run$' }],
+    },
+  },
 ];
