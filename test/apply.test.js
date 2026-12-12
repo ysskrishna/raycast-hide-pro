@@ -271,12 +271,13 @@ test('the Settings driver explains missing access, retries reads, reuses a fresh
   // cancel waits for the script process itself to exit, also one that takes
   // its time after SIGTERM or ignores it, so close and the lock release that
   // follow it never overlap a running script.
-  const dir = await mkdtemp(join(tmpdir(), 'raycast-hide-pro-'));
   const cases = [
     { onTerm: 'setTimeout(() => process.exit(0), 300)', killAfterMs: 2000, exits: true },
     { onTerm: '{}', killAfterMs: 200, exits: false },
   ];
   for (const { onTerm, killAfterMs, exits } of cases) {
+    // Each case gets its own files, so it only ever sees its own child.
+    const dir = await mkdtemp(join(tmpdir(), 'raycast-hide-pro-'));
     const marker = join(dir, 'exited');
     const ready = join(dir, 'ready');
     const child = [
@@ -293,11 +294,24 @@ test('the Settings driver explains missing access, retries reads, reuses a fresh
     });
     const order = [];
     const pending = slow.setEnabled(cmd, false).catch((error) => order.push(error.message));
-    const pid = await waitFor(() => readFile(ready, 'utf8'));
-    await slow.cancel();
-    order.push('cancelled');
-    await pending;
-    assert.throws(() => process.kill(Number(pid), 0), { code: 'ESRCH' });
+    const pid = Number(await waitFor(() => readFile(ready, 'utf8')));
+    try {
+      // Fails instead of hanging if the child is never made to exit.
+      let timer;
+      const late = new Promise((resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('cancel did not finish within 5s')), 5000);
+      });
+      await Promise.race([slow.cancel(), late]).finally(() => clearTimeout(timer));
+      order.push('cancelled');
+      await pending;
+      assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    } finally {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // Already gone, as it should be.
+      }
+    }
     assert.deepEqual(order, ['Raycast Settings: the run was stopped', 'cancelled']);
     // It exited by itself, not by SIGKILL, when it acknowledged SIGTERM.
     if (exits) assert.equal(await readFile(marker, 'utf8'), 'yes');
