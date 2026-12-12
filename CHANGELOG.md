@@ -18,3 +18,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `apply` and `undo` retry a command whose state cannot be read and, if it still cannot be read, leave it as it is, go on with the rest and list it at the end with exit status 1.
 - `doctor` checks the state file and the terminal's Accessibility permission.
 - Agent skill in `skills/raycast-hide-pro`, included in the npm package, that guides an AI agent through scanning, previewing, applying and undoing with the user's confirmation.
+- README screenshots of `scan` and `apply --dry-run` and a recording of `undo` and `apply`, with the tapes to regenerate them in `docs/screenshots`.
+- README sections on how the tool works and its limitations: Raycast 2.x only, Pro detection tied to Raycast 2.16, re-running `apply` after Raycast updates, and keeping hands off while `apply` or `undo` runs.

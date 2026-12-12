@@ -11,7 +11,7 @@ A command-line tool for macOS that lists every Raycast extension and command, ma
 
 raycast-hide-pro is an independent tool, not affiliated with or endorsed by Raycast. It reads the files of the Raycast app installed on your Mac and works only with your own Raycast settings. It does not modify Raycast, read its databases or keys, or change what your plan includes.
 
-> Status: in development, not released yet. `apply` and `undo` are tested with Raycast 2.16 on macOS.
+![raycast-hide-pro scan in a terminal: the AI extension's commands, most of them marked PRO with the reason, such as ai-chat, ai-commands or quick-ai](docs/screenshots/scan.png)
 
 ## Features
 
@@ -50,6 +50,32 @@ raycast-hide-pro undo --include-unresolved   # also re-enable commands an interr
 
 `--include` and `--exclude` take an extension key (`ai`) or an extension and command key (`notes/create`), as shown by `scan`, and can be repeated. Commands marked `?` are left out unless `--all-unknown` is given.
 
+A dry run limited to two extensions lists the seven commands `apply` would disable there and changes nothing:
+
+![raycast-hide-pro apply --dry-run with --include notes and --include window-management, listing three Raycast Notes and four Window Management commands, then "Dry run: nothing was changed."](docs/screenshots/apply-dry-run.png)
+
+`undo` and `apply` for a single command, run against the real Raycast app:
+
+![raycast-hide-pro undo --yes then apply --yes for raycast-core/askManual: Ask Manual is re-enabled, then disabled again, with the hands-off notice shown before each change](docs/screenshots/undo-apply.gif)
+
+Sample `scan` output, in text:
+
+```text
+Raycast 2.16.2.0 (/Applications/Raycast.app)
+31 extensions, 289 commands, 72 need Raycast Pro (170 hidden or unavailable commands skipped)
+
+Raycast Notes (notes)
+       Raycast Notes
+       Search Notes
+  PRO  Create Note                     notes-limit
+  PRO  Create Daily Note               notes-limit
+  PRO  Ask Raycast Notes               ai-extension
+```
+
+On Raycast 2.16.2, the app bundle has 41 built-in extensions. 31 of them have commands shown in Raycast's settings, 289 commands in total, and 72 of those need Raycast Pro. Store extensions you installed are added to these counts.
+
+## How it works
+
 ### How apply and undo change Raycast
 
 `apply` and `undo` work through Raycast's own launcher and Settings window, the way you would by hand, using the macOS Accessibility API:
@@ -68,20 +94,6 @@ If the state of a command cannot be read, for example because another window cam
 
 Raycast is looked up in `/Applications` and `~/Applications`, then through Spotlight if it is installed somewhere else.
 
-Sample output:
-
-```text
-Raycast 2.16.2.0 (/Applications/Raycast.app)
-31 extensions, 289 commands, 72 need Raycast Pro (170 hidden or unavailable commands skipped)
-
-Raycast Notes (notes)
-       Raycast Notes
-       Search Notes
-  PRO  Create Note                     notes-limit
-  PRO  Create Daily Note               notes-limit
-  PRO  Ask Raycast Notes               ai-extension
-```
-
 ### How commands are classified
 
 - Built-in commands come from the Raycast app bundle. Commands that Raycast hides from its settings, or that are internal, in development or for another platform, are skipped.
@@ -89,7 +101,14 @@ Raycast Notes (notes)
 - Store extensions are read from `~/.config/raycast/extensions`. An extension that declares AI tools is listed with its "Ask" command, marked `?` because it is inferred from the extension's manifest.
 - A built-in value that cannot be read without running Raycast is kept in the list and marked `?`.
 
-### Troubleshooting
+## Limitations
+
+- **Raycast 2.x on macOS only.** Other major versions are refused. `apply` and `undo` are tested with Raycast 2.16 (2.16.2).
+- **Pro detection may drift.** The rules above match how Raycast 2.16 marks Pro commands. A later Raycast version can add Pro commands or mark them differently, so a command can be missed or marked wrongly. Check `scan` after updating Raycast.
+- **New Pro commands stay visible until you run `apply` again.** Raycast updates can add commands; re-run `raycast-hide-pro apply` after an update to hide them too. Commands already disabled stay disabled.
+- **`apply` and `undo` take over the mouse and keyboard.** They drive Raycast's own windows, move the pointer and send clicks and key presses, a few seconds per command. Keep your hands off until the run finishes. If another app comes to the front while a command's state is being read, the run brings Raycast back and tries again; if it comes to the front just before a click or key press, the run stops before sending it, and running the same command again finishes the rest (see [Troubleshooting](#troubleshooting)).
+
+## Troubleshooting
 
 - **System Settings comes to the front during a run.** When `apply` or `undo` searches for a screen-related command, such as one that sends a window to AI, Raycast may ask macOS for Screen Recording access, which opens System Settings. raycast-hide-pro does not need that access. You can dismiss the prompt or leave it; the run brings Raycast back and goes on, and any command it could not read is listed at the end. Run the same command again to finish those.
 - **The run stops with "another app came to the front".** Another app took the front just before a click or key press, so the run stopped before sending it. Commands already changed are recorded in the state file; run the same command again to finish the rest.
