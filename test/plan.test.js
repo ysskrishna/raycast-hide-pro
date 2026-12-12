@@ -38,4 +38,7 @@ test('plan picks Pro commands and honours include, exclude and unknowns', () => 
   assert.deepEqual(ids(buildPlan(report, { include: ['ai/models'] })), []);
 
   assert.throws(() => buildPlan(report, { exclude: ['ai/nope'] }), /--exclude ai\/nope matches no/);
+  for (const selector of ['ai/openAiChat/typo', 'ai/', '/openAiChat', '']) {
+    assert.throws(() => buildPlan(report, { include: [selector] }), /is not a valid selector/, selector);
+  }
 });
