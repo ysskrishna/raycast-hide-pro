@@ -27,8 +27,16 @@ raycast-hide-pro is an independent tool, not affiliated with or endorsed by Rayc
 
 Requires macOS, Raycast 2.x, and Node.js 20 or newer.
 
+Run it without installing:
+
 ```sh
 npx raycast-hide-pro scan
+```
+
+Or install it globally to use the `raycast-hide-pro` command shown below:
+
+```sh
+npm install -g raycast-hide-pro
 ```
 
 ## Usage
