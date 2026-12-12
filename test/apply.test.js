@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { availableDriver, createFakeDriver } from '../lib/apply/driver.js';
 import { buildPlan } from '../lib/apply/plan.js';
-import { applyPlan, ReadError, retryCommand, undoState } from '../lib/apply/run.js';
+import { applyPlan, DriverError, ReadError, retryCommand, undoState } from '../lib/apply/run.js';
 import { createSettingsDriver, runScript } from '../lib/apply/settings-driver.js';
 import { readState, writeState } from '../lib/state.js';
 
@@ -157,6 +157,24 @@ test('undo can be limited, and a command that cannot be read is skipped by apply
   );
   assert.deepEqual((await readState(path)).disabled.map((entry) => entry.command), ['create']);
 
+  // Three unreadable commands in a row stop the run, with what was done so
+  // far on the error; a good read in between starts the count again.
+  const keys = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const many = { extensions: [{ key: 'x', title: 'X', commands: keys.map((key) => command(key, key)) }] };
+  const fresh = await tempState();
+  const flaky = createFakeDriver({
+    onRead: (cmd) => {
+      if (cmd.command !== 'c') throw new ReadError(`cannot read ${cmd.command}`);
+    },
+  });
+  const stop = await applyPlan({ plan: buildPlan(many), driver: flaky, path: fresh }).catch((error) => error);
+  assert.ok(stop instanceof DriverError && !(stop instanceof ReadError));
+  assert.match(stop.message, /could not read 3 commands in a row\b.*cannot read f/);
+  assert.deepEqual(stop.result.disabled.map((cmd) => cmd.command), ['c']);
+  assert.deepEqual(stop.result.skipped.map((cmd) => cmd.command), ['a', 'b', 'd', 'e', 'f']);
+  assert.deepEqual(flaky.disabledIds(), ['x/c']);
+  assert.deepEqual((await readState(fresh)).disabled.map((entry) => [entry.command, entry.pending]), [['c', undefined]]);
+
   unreadable = null;
   await applyPlan({ plan: buildPlan(report), driver, path });
   const select = (entry) => entry.command === 'quick';
@@ -175,6 +193,7 @@ test('the Settings driver explains missing access, retries reads, reuses a fresh
   const run = async (action, input, { signal } = {}) => {
     calls.push([action, input]);
     if (action === 'permission') return permission;
+    if (action === 'is-enabled' && input.title === 'Gone') throw new DriverError('Raycast Settings: Raycast is not running.');
     if (action === 'is-enabled' && readFailures > 0) {
       readFailures--;
       throw new Error('the Raycast launcher closed');
@@ -203,6 +222,11 @@ test('the Settings driver explains missing access, retries reads, reuses a fresh
   assert.deepEqual(reads(), [false, true, true]);
   readFailures = 3;
   await assert.rejects(driver.isEnabled(cmd), (error) => error instanceof ReadError && /launcher closed/.test(error.message));
+  // A failure no retry can fix stops the run at once.
+  calls.length = 0;
+  const gone = driver.isEnabled({ ...cmd, title: 'Gone' });
+  await assert.rejects(gone, (error) => !(error instanceof ReadError) && /not running/.test(error.message));
+  assert.equal(calls.length, 1);
   calls.length = 0;
   await driver.isEnabled(cmd);
   await driver.setEnabled(cmd, false);

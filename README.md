@@ -64,7 +64,7 @@ raycast-hide-pro undo --include-unresolved   # also re-enable commands an interr
 
 `apply` saves each command to the state file before changing it. If a run is interrupted and a saved command is still on, the entry is dropped. If it is off, raycast-hide-pro cannot tell whether it or you turned it off, so `apply` and `undo` leave it off, keep the entry and list it. Run `raycast-hide-pro undo --include-unresolved` to turn those commands back on too.
 
-If the state of a command cannot be read, for example because another window came to the front, it is tried again up to two times. If it still cannot be read, `apply` or `undo` leaves that command as it is, goes on with the rest, lists it at the end with the `--include` options to try it again, and exits with status 1.
+If the state of a command cannot be read, for example because another window came to the front, it is tried again up to two times. If it still cannot be read, `apply` or `undo` leaves that command as it is, goes on with the rest, lists it at the end with the command to try it again, and exits with status 1. If three commands in a row cannot be read, or Raycast is no longer running, the run stops and reports what it did so far.
 
 Raycast is looked up in `/Applications` and `~/Applications`, then through Spotlight if it is installed somewhere else.
 

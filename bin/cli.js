@@ -291,17 +291,32 @@ async function apply(values) {
     return 0;
   }
   if (!(await confirm(values, `Disable ${commands(plan.commands.length)} in Raycast?`))) return nothingChanged();
-  return withDriver(driver, async () => {
-    const result = await applyPlan({ plan, driver, raycastVersion: report.raycast.version });
-    const off = result.alreadyDisabled.length;
-    console.log(
-      `\nDisabled ${commands(result.disabled.length)}.` +
-        (off > 0 ? ` ${commands(off)} ${off === 1 ? 'was' : 'were'} already off and stay as they are.` : '') +
-        `\nRun \`raycast-hide-pro undo\` to turn them back on.`,
-    );
-    reportUnresolved(result.unresolved);
-    return reportSkipped(result.skipped, 'apply', values);
-  });
+  return withDriver(driver, () =>
+    reportRun(applyPlan({ plan, driver, raycastVersion: report.raycast.version }), (result, stopped) => {
+      const off = result.alreadyDisabled.length;
+      console.log(
+        `\nDisabled ${commands(result.disabled.length)}${stopped ? ' before the run stopped' : ''}.` +
+          (off > 0 ? ` ${commands(off)} ${off === 1 ? 'was' : 'were'} already off and stay as they are.` : '') +
+          `\nRun \`raycast-hide-pro undo\` to turn them back on.`,
+      );
+      reportUnresolved(result.unresolved);
+      return reportSkipped(result.skipped, stopped ? null : retryCommand('apply', values, result.skipped));
+    }),
+  );
+}
+
+// Waits for a run and reports its result with report(result, stopped). A run
+// that stopped part way, with the result so far on its error, is reported too
+// before the error is passed on.
+async function reportRun(running, report) {
+  let result;
+  try {
+    result = await running;
+  } catch (error) {
+    if (error.result) report(error.result, true);
+    throw error;
+  }
+  return report(result, false);
 }
 
 // Declining in a terminal is a normal end; a run that could not ask failed.
@@ -322,15 +337,16 @@ function reportUnresolved(entries) {
   );
 }
 
-// Commands whose state could not be read are left as they are. Returns the
-// exit code: 1 when any were skipped.
-function reportSkipped(entries, action, values) {
+// Commands whose state could not be read are left as they are. retry is the
+// command line that tries them again, if any. Returns the exit code: 1 when
+// any were skipped.
+function reportSkipped(entries, retry) {
   if (entries.length === 0) return 0;
   console.error(
     `\nSkipped ${commands(entries.length)}: could not read ${entries.length === 1 ? 'its' : 'their'} state, so ` +
       `${entries.length === 1 ? 'it was' : 'they were'} left as ${entries.length === 1 ? 'it is' : 'they are'}:\n` +
       entries.map((entry) => `  ${label(entry)}: ${entry.reason}`).join('\n') +
-      `\nRun this to try again: ${retryCommand(action, values, entries)}`,
+      (retry ? `\nRun this to try again: ${retry}` : ''),
   );
   return 1;
 }
@@ -361,16 +377,17 @@ async function undo(values) {
         .join('\n'),
   );
   if (!(await confirm(values, `Re-enable ${commands(entries.length)} in Raycast?`))) return nothingChanged();
-  return withDriver(driver, async () => {
-    const { enabled, unresolved, skipped } = await undoState({
-      driver,
-      select,
-      includeUnresolved: values['include-unresolved'],
-    });
-    console.log(`\nRe-enabled ${commands(enabled.length)} that raycast-hide-pro had disabled.`);
-    reportUnresolved(unresolved);
-    return reportSkipped(skipped, 'undo', values);
-  });
+  const includeUnresolved = values['include-unresolved'];
+  return withDriver(driver, () =>
+    reportRun(undoState({ driver, select, includeUnresolved }), ({ enabled, unresolved, skipped }, stopped) => {
+      console.log(
+        `\nRe-enabled ${commands(enabled.length)} that raycast-hide-pro had disabled` +
+          `${stopped ? ' before the run stopped' : ''}.`,
+      );
+      reportUnresolved(unresolved);
+      return reportSkipped(skipped, stopped ? null : retryCommand('undo', values, skipped));
+    }),
+  );
 }
 
 async function doctor(values) {
