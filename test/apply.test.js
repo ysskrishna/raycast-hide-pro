@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { availableDriver, createFakeDriver } from '../lib/apply/driver.js';
 import { buildPlan } from '../lib/apply/plan.js';
-import { applyPlan, ReadError, undoState } from '../lib/apply/run.js';
+import { applyPlan, ReadError, retryCommand, undoState } from '../lib/apply/run.js';
 import { createSettingsDriver, runScript } from '../lib/apply/settings-driver.js';
 import { readState, writeState } from '../lib/state.js';
 
@@ -135,6 +135,13 @@ test('undo can be limited, and a command that cannot be read is skipped by apply
   const applied = await applyPlan({ plan: buildPlan(report), driver, path });
   assert.deepEqual(applied.disabled.map((cmd) => cmd.command), ['chat', 'create']);
   assert.deepEqual(applied.skipped.map((cmd) => [cmd.command, cmd.reason]), [['quick', 'cannot read']]);
+  // The printed retry keeps the options that pick commands, so it covers the
+  // skipped one, and leaves out --yes and --exclude.
+  const options = { yes: true, exclude: ['notes'], 'all-unknown': true, 'extensions-dir': "/my ext's" };
+  assert.equal(
+    retryCommand('apply', options, applied.skipped),
+    "raycast-hide-pro apply --extensions-dir '/my ext'\\''s' --all-unknown --include ai/quick",
+  );
   assert.deepEqual(driver.disabledIds(), ['ai/chat', 'notes/create']);
 
   unreadable = 'create';
@@ -144,6 +151,10 @@ test('undo can be limited, and a command that cannot be read is skipped by apply
   const undone = await undoState({ driver, path });
   assert.deepEqual(undone.enabled.map((entry) => entry.command), ['chat', 'quick']);
   assert.deepEqual(undone.skipped.map((entry) => entry.command), ['create']);
+  assert.equal(
+    retryCommand('undo', { 'include-unresolved': true, include: ['notes'] }, undone.skipped),
+    'raycast-hide-pro undo --include-unresolved --include notes/create',
+  );
   assert.deepEqual((await readState(path)).disabled.map((entry) => entry.command), ['create']);
 
   unreadable = null;

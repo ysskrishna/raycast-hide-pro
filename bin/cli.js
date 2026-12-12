@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { availableDriver } from '../lib/apply/driver.js';
 import { buildPlan, checkSelectorSyntax, PlanError, selects } from '../lib/apply/plan.js';
-import { applyPlan, DriverError, undoState } from '../lib/apply/run.js';
+import { applyPlan, DriverError, retryCommand, undoState } from '../lib/apply/run.js';
 import { loadBuiltins } from '../lib/builtins.js';
 import { locate, UnsupportedError } from '../lib/locate.js';
 import { acquireLock, LockError } from '../lib/lock.js';
@@ -300,7 +300,7 @@ async function apply(values) {
         `\nRun \`raycast-hide-pro undo\` to turn them back on.`,
     );
     reportUnresolved(result.unresolved);
-    return reportSkipped(result.skipped, 'apply');
+    return reportSkipped(result.skipped, 'apply', values);
   });
 }
 
@@ -324,14 +324,13 @@ function reportUnresolved(entries) {
 
 // Commands whose state could not be read are left as they are. Returns the
 // exit code: 1 when any were skipped.
-function reportSkipped(entries, action) {
+function reportSkipped(entries, action, values) {
   if (entries.length === 0) return 0;
-  const includes = entries.map((entry) => `--include ${entry.extension}/${entry.command}`).join(' ');
   console.error(
     `\nSkipped ${commands(entries.length)}: could not read ${entries.length === 1 ? 'its' : 'their'} state, so ` +
       `${entries.length === 1 ? 'it was' : 'they were'} left as ${entries.length === 1 ? 'it is' : 'they are'}:\n` +
       entries.map((entry) => `  ${label(entry)}: ${entry.reason}`).join('\n') +
-      `\nRun this to try again: raycast-hide-pro ${action} ${includes}`,
+      `\nRun this to try again: ${retryCommand(action, values, entries)}`,
   );
   return 1;
 }
@@ -370,7 +369,7 @@ async function undo(values) {
     });
     console.log(`\nRe-enabled ${commands(enabled.length)} that raycast-hide-pro had disabled.`);
     reportUnresolved(unresolved);
-    return reportSkipped(skipped, 'undo');
+    return reportSkipped(skipped, 'undo', values);
   });
 }
 
