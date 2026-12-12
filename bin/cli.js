@@ -42,6 +42,26 @@ async function resolveRaycast(values) {
   return locate();
 }
 
+// Parses the bundle and fails when it holds no built-in extensions, which
+// means Raycast changed how the bundle is laid out. Shared by scan and doctor.
+async function loadValidBuiltins(bundlePath) {
+  let builtins;
+  try {
+    builtins = await loadBuiltins(bundlePath);
+  } catch (error) {
+    throw new UnsupportedError(
+      `Unsupported Raycast bundle layout: could not parse ${bundlePath}: ${error.message}`,
+    );
+  }
+  const commands = builtins.flatMap((ext) => ext.commands);
+  if (builtins.length === 0 || commands.length === 0) {
+    throw new UnsupportedError(
+      `Unsupported Raycast bundle layout: found no built-in extensions or commands in ${bundlePath}`,
+    );
+  }
+  return { builtins, commands };
+}
+
 function toReportCommand(command, extension) {
   const reason = proReason(command, extension);
   const out = { key: command.key, title: command.title };
@@ -56,7 +76,7 @@ function toReportCommand(command, extension) {
 
 async function buildReport(values) {
   const raycast = await resolveRaycast(values);
-  const builtins = await loadBuiltins(raycast.bundlePath);
+  const { builtins } = await loadValidBuiltins(raycast.bundlePath);
   const store = await loadStoreExtensions(values['extensions-dir'] ?? defaultExtensionsDir());
   const byTitle = (a, b) => a.title.localeCompare(b.title);
 
@@ -151,14 +171,10 @@ async function doctor(values) {
 
   if (raycast) {
     try {
-      const builtins = await loadBuiltins(raycast.bundlePath);
-      const commands = builtins.flatMap((ext) => ext.commands);
-      check(
-        builtins.length > 0 && commands.length > 0,
-        `Parsed ${builtins.length} built-in extensions and ${commands.length} commands from the bundle`,
-      );
+      const { builtins, commands } = await loadValidBuiltins(raycast.bundlePath);
+      check(true, `Parsed ${builtins.length} built-in extensions and ${commands.length} commands from the bundle`);
     } catch (error) {
-      check(false, `Could not parse the bundle: ${error.message}`);
+      check(false, error.message);
     }
   }
 

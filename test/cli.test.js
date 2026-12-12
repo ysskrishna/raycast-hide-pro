@@ -39,3 +39,15 @@ test('scan lists visible commands and marks Pro ones', async () => {
   assert.doesNotMatch(table, /Open Notes|Free [ABC]/);
   assert.match(table, /^ {2}PRO {2}Maybe Pro +pro-feature \?$/m);
 });
+
+test('scan fails on a bundle with no built-in extensions', async () => {
+  const bundle = path('./fixtures/empty-bundle.mjs');
+  for (const command of ['scan', 'doctor']) {
+    const error = await run(process.execPath, [path('../bin/cli.js'), command, '--bundle', bundle]).then(
+      () => assert.fail(`${command} should exit non-zero`),
+      (err) => err,
+    );
+    assert.equal(error.code, 1, command);
+    assert.match(error.stdout + error.stderr, /Unsupported Raycast bundle layout: found no built-in extensions/);
+  }
+});
