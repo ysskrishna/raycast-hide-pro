@@ -169,8 +169,13 @@ async function scan(values) {
   return 0;
 }
 
+function commands(count) {
+  return `${count} ${count === 1 ? 'command' : 'commands'}`;
+}
+
 function formatPlan(raycast, plan) {
-  const lines = [raycastLine(raycast), `Would disable ${plan.commands.length} commands that need Raycast Pro:`];
+  const count = plan.commands.length;
+  const lines = [raycastLine(raycast), `Would disable ${commands(count)} that ${count === 1 ? 'needs' : 'need'} Raycast Pro:`];
   const titleWidth = Math.max(20, ...plan.commands.map((cmd) => cmd.title.length));
   let group;
   for (const cmd of plan.commands) {
@@ -184,7 +189,7 @@ function formatPlan(raycast, plan) {
   if (plan.skippedUnknown.length > 0) {
     lines.push(
       '',
-      `Skipped ${plan.skippedUnknown.length} Pro commands marked ? (inferred, not confirmed); add --all-unknown to include them.`,
+      `Skipped ${plan.skippedUnknown.length} Pro ${plan.skippedUnknown.length === 1 ? 'command' : 'commands'} marked ? (inferred, not confirmed); add --all-unknown to include them.`,
     );
   }
   return lines.join('\n');
@@ -228,9 +233,10 @@ async function apply(values) {
 
   if (!(await checkDriver(driver))) return 1;
   const result = await applyPlan({ plan, driver, raycastVersion: report.raycast.version });
+  const off = result.alreadyDisabled.length;
   console.log(
-    `\nDisabled ${result.disabled.length} commands` +
-      ` (${result.alreadyDisabled.length} were already off and are left as they are).` +
+    `\nDisabled ${commands(result.disabled.length)}.` +
+      (off > 0 ? ` ${commands(off)} ${off === 1 ? 'was' : 'were'} already off and stay as they are.` : '') +
       `\nRun \`raycast-hide-pro undo\` to turn them back on.`,
   );
   return 0;
@@ -246,7 +252,7 @@ async function undo() {
   }
   if (!(await checkDriver(driver))) return 1;
   const { enabled } = await undoState({ driver });
-  console.log(`Re-enabled ${enabled.length} commands that raycast-hide-pro had disabled.`);
+  console.log(`Re-enabled ${commands(enabled.length)} that raycast-hide-pro had disabled.`);
   return 0;
 }
 
