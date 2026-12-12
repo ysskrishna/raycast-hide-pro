@@ -2,12 +2,14 @@
 // raycast-hide-pro: list Raycast commands that need Raycast Pro, and plan hiding them.
 
 import { readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { availableDriver } from '../lib/apply/driver.js';
-import { buildPlan, PlanError } from '../lib/apply/plan.js';
+import { buildPlan, checkSelectorSyntax, PlanError, selects } from '../lib/apply/plan.js';
 import { applyPlan, DriverError, undoState } from '../lib/apply/run.js';
 import { loadBuiltins } from '../lib/builtins.js';
 import { locate, UnsupportedError } from '../lib/locate.js';
+import { acquireLock, LockError } from '../lib/lock.js';
 import { proReason } from '../lib/pro-rule.js';
 import { readState, StateError, statePath } from '../lib/state.js';
 import { defaultExtensionsDir, loadStoreExtensions } from '../lib/store.js';
@@ -21,15 +23,16 @@ Lists Raycast commands that need Raycast Pro. Independent tool, not affiliated w
 
 Usage:
   raycast-hide-pro scan [--json] [--pro-only]
-  raycast-hide-pro apply [--dry-run] [--include <sel>]... [--exclude <sel>]... [--all-unknown] [--json]
-  raycast-hide-pro undo [--include-unresolved]
+  raycast-hide-pro apply [--dry-run] [--yes] [--include <sel>]... [--exclude <sel>]... [--all-unknown] [--json]
+  raycast-hide-pro undo [--yes] [--include <sel>]... [--exclude <sel>]... [--include-unresolved]
   raycast-hide-pro doctor
 
 Options:
   --json                 Print JSON (scan and apply --dry-run)
   --pro-only             Only list commands that need Raycast Pro
   --dry-run              Show what apply would disable and change nothing
-  --include <sel>        Only plan commands matching sel (repeatable)
+  -y, --yes              Change Raycast without asking for confirmation
+  --include <sel>        Only act on commands matching sel (repeatable)
   --exclude <sel>        Leave out commands matching sel (repeatable)
                          sel is an extension key (ai) or extension/command (ai/openAiChat)
   --all-unknown          Also plan Pro commands marked ? (inferred, not confirmed)
@@ -44,6 +47,7 @@ const OPTIONS = {
   json: { type: 'boolean', default: false },
   'pro-only': { type: 'boolean', default: false },
   'dry-run': { type: 'boolean', default: false },
+  yes: { type: 'boolean', short: 'y', default: false },
   include: { type: 'string', multiple: true, default: [] },
   exclude: { type: 'string', multiple: true, default: [] },
   'all-unknown': { type: 'boolean', default: false },
@@ -208,11 +212,56 @@ async function requireDriver() {
   return driver;
 }
 
-async function checkDriver(driver) {
-  const status = await driver.check();
-  if (!status.ok) console.error(`Cannot change Raycast settings (${driver.name}): ${status.message}`);
-  return status.ok;
+// Asks before changing Raycast. --yes answers for the user; without a
+// terminal to ask in, nothing is changed.
+async function confirm(values, question) {
+  if (values.yes) return true;
+  if (!process.stdin.isTTY) {
+    console.error('\nNot running in a terminal, so cannot ask for confirmation. Pass --yes to go ahead.');
+    return false;
+  }
+  const prompt = createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    return /^y(es)?$/i.test((await prompt.question(`\n${question} [y/N] `)).trim());
+  } finally {
+    prompt.close();
+  }
 }
+
+// Runs one change to Raycast while holding the lock. Raycast's windows are
+// closed at the end, also after an error or Ctrl-C.
+async function withDriver(driver, change) {
+  const release = await acquireLock(`${statePath()}.lock`);
+  let done = false;
+  const finish = async () => {
+    if (done) return;
+    done = true;
+    await driver.close?.().catch(() => {});
+    await release();
+  };
+  const interrupt = () => {
+    console.error('\nStopped. Closing Raycast windows.');
+    finish().finally(() => process.exit(130));
+  };
+  process.once('SIGINT', interrupt);
+  try {
+    console.log(
+      '\nChanging Raycast settings. Keep your hands off the mouse and keyboard until this finishes:' +
+        ' Raycast windows open, and clicks and key presses are sent to them.',
+    );
+    const status = await driver.check();
+    if (!status.ok) {
+      console.error(`Cannot change Raycast settings (${driver.name}): ${status.message}`);
+      return 1;
+    }
+    return await change();
+  } finally {
+    process.off('SIGINT', interrupt);
+    await finish();
+  }
+}
+
+const label = (entry) => `${entry.extensionTitle ?? entry.extension} > ${entry.title}`;
 
 async function apply(values) {
   const dryRun = values['dry-run'];
@@ -232,16 +281,28 @@ async function apply(values) {
     return 0;
   }
 
-  if (!(await checkDriver(driver))) return 1;
-  const result = await applyPlan({ plan, driver, raycastVersion: report.raycast.version });
-  const off = result.alreadyDisabled.length;
-  console.log(
-    `\nDisabled ${commands(result.disabled.length)}.` +
-      (off > 0 ? ` ${commands(off)} ${off === 1 ? 'was' : 'were'} already off and stay as they are.` : '') +
-      `\nRun \`raycast-hide-pro undo\` to turn them back on.`,
-  );
-  reportUnresolved(result.unresolved);
-  return 0;
+  if (plan.commands.length === 0) {
+    console.log('\nNothing to disable.');
+    return 0;
+  }
+  if (!(await confirm(values, `Disable ${commands(plan.commands.length)} in Raycast?`))) return nothingChanged();
+  return withDriver(driver, async () => {
+    const result = await applyPlan({ plan, driver, raycastVersion: report.raycast.version });
+    const off = result.alreadyDisabled.length;
+    console.log(
+      `\nDisabled ${commands(result.disabled.length)}.` +
+        (off > 0 ? ` ${commands(off)} ${off === 1 ? 'was' : 'were'} already off and stay as they are.` : '') +
+        `\nRun \`raycast-hide-pro undo\` to turn them back on.`,
+    );
+    reportUnresolved(result.unresolved);
+    return 0;
+  });
+}
+
+// Declining in a terminal is a normal end; a run that could not ask failed.
+function nothingChanged() {
+  console.log('Nothing was changed.');
+  return process.stdin.isTTY ? 0 : 1;
 }
 
 // Commands an interrupted apply recorded as pending that are now off: the tool
@@ -251,24 +312,47 @@ function reportUnresolved(entries) {
   console.error(
     `\nLeft ${commands(entries.length)} as ${entries.length === 1 ? 'it is' : 'they are'}: an interrupted apply` +
       ' may have turned them off, or you did:\n' +
-      entries.map((entry) => `  ${entry.extensionTitle ?? entry.extension} > ${entry.title}`).join('\n') +
+      entries.map((entry) => `  ${label(entry)}`).join('\n') +
       '\nRun `raycast-hide-pro undo --include-unresolved` to turn them back on.',
   );
 }
 
+// --include and --exclude pick state entries for undo.
+function undoSelection(values) {
+  checkSelectorSyntax(values.include, '--include');
+  checkSelectorSyntax(values.exclude, '--exclude');
+  const picks = (selectors, entry) => selectors.some((s) => selects(s, entry.extension, entry.command));
+  return (entry) =>
+    (values.include.length === 0 || picks(values.include, entry)) && !picks(values.exclude, entry);
+}
+
 async function undo(values) {
+  const select = undoSelection(values);
   const driver = await requireDriver();
   if (!driver) return 1;
-  const state = await readState();
-  if (state.disabled.length === 0) {
-    console.log(`Nothing to undo: ${statePath()} lists no commands disabled by raycast-hide-pro.`);
+  const entries = (await readState()).disabled.filter(select);
+  if (entries.length === 0) {
+    const what = values.include.length + values.exclude.length > 0 ? 'matching commands' : 'commands';
+    console.log(`Nothing to undo: ${statePath()} lists no ${what} disabled by raycast-hide-pro.`);
     return 0;
   }
-  if (!(await checkDriver(driver))) return 1;
-  const { enabled, unresolved } = await undoState({ driver, includeUnresolved: values['include-unresolved'] });
-  console.log(`Re-enabled ${commands(enabled.length)} that raycast-hide-pro had disabled.`);
-  reportUnresolved(unresolved);
-  return 0;
+  console.log(
+    `Would re-enable ${commands(entries.length)} that raycast-hide-pro disabled:\n` +
+      entries
+        .map((entry) => `  ${label(entry)}${entry.pending ? '  (from an interrupted apply, checked first)' : ''}`)
+        .join('\n'),
+  );
+  if (!(await confirm(values, `Re-enable ${commands(entries.length)} in Raycast?`))) return nothingChanged();
+  return withDriver(driver, async () => {
+    const { enabled, unresolved } = await undoState({
+      driver,
+      select,
+      includeUnresolved: values['include-unresolved'],
+    });
+    console.log(`\nRe-enabled ${commands(enabled.length)} that raycast-hide-pro had disabled.`);
+    reportUnresolved(unresolved);
+    return 0;
+  });
 }
 
 async function doctor(values) {
@@ -337,7 +421,12 @@ async function main(argv) {
       console.error(error.message);
       return 2;
     }
-    if (error instanceof UnsupportedError || error instanceof DriverError || error instanceof StateError) {
+    if (
+      error instanceof UnsupportedError ||
+      error instanceof DriverError ||
+      error instanceof StateError ||
+      error instanceof LockError
+    ) {
       console.error(error.message);
       return 1;
     }

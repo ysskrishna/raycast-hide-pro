@@ -124,6 +124,17 @@ test('an interrupted apply keeps its record, and undo turns it back on only when
   assert.deepEqual(untouched.disabledIds(), []);
 });
 
+test('undo can be limited to some of the disabled commands', async () => {
+  const path = await tempState();
+  const driver = createFakeDriver();
+  await applyPlan({ plan: buildPlan(report), driver, path });
+  const select = (entry) => entry.command === 'quick';
+  const { enabled } = await undoState({ driver, path, select });
+  assert.deepEqual(enabled.map((entry) => entry.command), ['quick']);
+  assert.deepEqual(driver.disabledIds(), ['ai/chat', 'notes/create']);
+  assert.deepEqual((await readState(path)).disabled.map((entry) => entry.command), ['chat', 'create']);
+});
+
 test('the Settings driver explains missing access and reuses a fresh read', async () => {
   assert.equal((await availableDriver({ platform: 'linux', env: {} })).reason, 'it needs macOS');
 
