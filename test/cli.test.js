@@ -19,8 +19,8 @@ test('scan lists visible commands and marks Pro ones', async () => {
     builtinExtensions: 7,
     storeExtensions: 1,
     extensions: 5,
-    commands: 13,
-    proCommands: 7,
+    commands: 17,
+    proCommands: 8,
     hiddenCommands: 6,
   });
   const store = report.extensions.find((ext) => ext.source === 'store');
@@ -36,5 +36,6 @@ test('scan lists visible commands and marks Pro ones', async () => {
 
   const { stdout: table } = await run(process.execPath, [...args, '--pro-only']);
   assert.match(table, /^ {2}PRO {2}AI Chat +ai-chat$/m);
-  assert.doesNotMatch(table, /Open Notes/);
+  assert.doesNotMatch(table, /Open Notes|Free [ABC]/);
+  assert.match(table, /^ {2}PRO {2}Maybe Pro +pro-feature \?$/m);
 });
