@@ -14,7 +14,7 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node --test",
+    "test": "node --test test/*.test.js",
     "lint": "eslint ."
   },
   "engines": {
@@ -40,5 +40,9 @@
     "@eslint/js": "^9.39.5",
     "eslint": "^9.39.5",
     "globals": "^17.15.0"
+  },
+  "dependencies": {
+    "acorn": "^8.19.2",
+    "acorn-walk": "^8.3.5"
   }
 }
