@@ -175,6 +175,30 @@ test('undo can be limited, and a command that cannot be read is skipped by apply
   assert.deepEqual(flaky.disabledIds(), ['x/c']);
   assert.deepEqual((await readState(fresh)).disabled.map((entry) => [entry.command, entry.pending]), [['c', undefined]]);
 
+  // A read that says Raycast is gone stops apply and undo at once, with its
+  // own message and what was done so far on the error.
+  const gone = new DriverError('Raycast Settings: Raycast is not running.');
+  const fatal = createFakeDriver({
+    onRead: (cmd) => {
+      if (cmd.command === 'b') throw new ReadError('cannot read b');
+      if (cmd.command === 'c') throw gone;
+    },
+  });
+  const quit = await tempState();
+  const stopped = await applyPlan({ plan: buildPlan(many), driver: fatal, path: quit }).catch((error) => error);
+  assert.equal(stopped, gone);
+  assert.deepEqual(stopped.result.disabled.map((cmd) => cmd.command), ['a']);
+  assert.deepEqual(stopped.result.skipped.map((cmd) => cmd.command), ['b']);
+  delete gone.result;
+  const saved = await readState(quit);
+  saved.disabled.push(...['b', 'c', 'd'].map((key) => ({ extension: 'x', extensionTitle: 'X', command: key, title: key })));
+  await writeState(saved, quit);
+  const halted = await undoState({ driver: fatal, path: quit }).catch((error) => error);
+  assert.equal(halted, gone);
+  assert.deepEqual(halted.result.enabled.map((entry) => entry.command), ['a']);
+  assert.deepEqual(halted.result.skipped.map((entry) => entry.command), ['b']);
+  assert.deepEqual((await readState(quit)).disabled.map((entry) => entry.command), ['b', 'c', 'd']);
+
   unreadable = null;
   await applyPlan({ plan: buildPlan(report), driver, path });
   const select = (entry) => entry.command === 'quick';
