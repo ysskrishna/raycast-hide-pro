@@ -46,16 +46,17 @@ Ask the user to confirm the exact `apply` command from the preview. Before they 
 Stop here if the user does not say yes.
 
 ### 4. Apply and report
-Run the confirmed `npx raycast-hide-pro apply` with the same options. Report how many commands were disabled and which were already off. If it prints that apply is not available yet, tell the user, share the preview and stop.
+Run the confirmed command as `npx raycast-hide-pro apply --yes` with the same options. `--yes` stands for the user's confirmation, because the tool cannot ask in an agent's shell. Raycast must be running. Report how many commands were disabled and which were already off. If it stops with a message (no Accessibility permission, Raycast not running, another run in progress), pass it on and stop.
 
 ### 5. Restore
-To bring commands back, run `npx raycast-hide-pro undo` after the user confirms. It re-enables only what raycast-hide-pro disabled, so commands the user turned off themselves stay off.
+To bring commands back, run `npx raycast-hide-pro undo --yes` after the user confirms. It re-enables only what raycast-hide-pro disabled, so commands the user turned off themselves stay off. `--include <sel>` and `--exclude <sel>` limit it to some of those commands.
 
 If `apply` or `undo` lists unresolved commands, explain the notice: an earlier run was interrupted, and the tool cannot tell whether it or the user turned those commands off. Run `npx raycast-hide-pro undo --include-unresolved` only if the user agrees to turn them back on.
 
 ## Pitfalls
 
 - Running `apply` straight after `scan`. Always show a dry-run preview and get a yes first.
+- Passing `--yes` before the user said yes. It skips the tool's own question.
 - Hiding `?` commands by default. Add `--all-unknown` only when the user asks.
 - Offering `--include-unresolved` without explaining what unresolved means.
 - Suggesting a way to get Pro features without a Pro plan. This tool only hides commands.

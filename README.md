@@ -11,15 +11,16 @@ A command-line tool for macOS that lists every Raycast extension and command, ma
 
 raycast-hide-pro is an independent tool, not affiliated with or endorsed by Raycast. It reads the files of the Raycast app installed on your Mac and works only with your own Raycast settings. It does not modify Raycast, read its databases or keys, or change what your plan includes.
 
-> Status: in development. `scan` and `apply --dry-run` work today; `apply` and `undo` are not available yet and exit with a message saying so.
+> Status: in development, not released yet. `apply` and `undo` are tested with Raycast 2.16 on macOS.
 
 ## Features
 
 | Command | What it does |
 | --- | --- |
 | `scan` | Lists built-in and store extensions with their commands, Pro ones marked. Read-only. |
-| `doctor` | Checks Node.js, macOS, the Raycast version and that the bundle can be read. |
+| `doctor` | Checks Node.js, macOS, the Raycast version, the bundle, the state file and Accessibility permission. |
 | `apply --dry-run` | Shows which Pro commands `apply` would disable. Changes nothing. |
+| `apply` | Disables those commands in Raycast's settings, after you confirm. |
 | `undo` | Re-enables only the commands this tool disabled. |
 
 ## Installation
@@ -36,15 +37,28 @@ npx raycast-hide-pro scan
 raycast-hide-pro scan              # table grouped by extension, Pro commands marked
 raycast-hide-pro scan --pro-only   # only commands that need Raycast Pro
 raycast-hide-pro scan --json       # machine-readable report
-raycast-hide-pro doctor            # check Node, macOS, Raycast version and bundle
+raycast-hide-pro doctor            # check Node, macOS, Raycast, the state file and permissions
 raycast-hide-pro apply --dry-run   # list the Pro commands apply would disable
 raycast-hide-pro apply --dry-run --exclude ai --include notes/create
 raycast-hide-pro apply --dry-run --all-unknown   # also include commands marked ?
+raycast-hide-pro apply             # disable them, after a preview and a confirmation
+raycast-hide-pro apply --yes       # same, without asking
 raycast-hide-pro undo              # re-enable what apply disabled
+raycast-hide-pro undo --include notes/createDaily   # re-enable only some of them
 raycast-hide-pro undo --include-unresolved   # also re-enable commands an interrupted apply left unresolved
 ```
 
 `--include` and `--exclude` take an extension key (`ai`) or an extension and command key (`notes/create`), as shown by `scan`, and can be repeated. Commands marked `?` are left out unless `--all-unknown` is given.
+
+### How apply and undo change Raycast
+
+`apply` and `undo` work through Raycast's own launcher and Settings window, the way you would by hand, using the macOS Accessibility API:
+
+- Raycast must be running, with its menu bar icon shown.
+- The terminal app you run them from needs Accessibility permission: System Settings > Privacy & Security > Accessibility. `doctor` checks it.
+- Keep your hands off the mouse and keyboard while they run. They open Raycast windows and send clicks and key presses to them, which takes a few seconds per command. The windows are closed at the end, also after an error or Ctrl-C.
+- They show what they will change and ask before going on. `--yes` skips the question; without a terminal to ask in, they stop unless `--yes` is given.
+- A lock file next to the state file keeps two runs from changing Raycast at the same time.
 
 `apply` records each command it disables, with the Raycast version, in `~/.config/raycast-hide-pro/state.json`. `undo` re-enables only the commands listed there, so commands you turned off yourself stay off.
 
