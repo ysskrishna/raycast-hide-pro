@@ -1,0 +1,44 @@
+{
+  "name": "raycast-hide-pro",
+  "version": "1.0.0",
+  "description": "List Raycast commands that need Raycast Pro and hide them for free users. Independent tool, not affiliated with Raycast.",
+  "type": "module",
+  "bin": {
+    "raycast-hide-pro": "bin/cli.js"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "lint": "eslint ."
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ysskrishna/raycast-hide-pro.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ysskrishna/raycast-hide-pro/issues"
+  },
+  "homepage": "https://github.com/ysskrishna/raycast-hide-pro#readme",
+  "keywords": [
+    "raycast",
+    "raycast-pro",
+    "macos",
+    "cli"
+  ],
+  "author": "Y. Siva Sai Krishna",
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0"
+  }
+}
