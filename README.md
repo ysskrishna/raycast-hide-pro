@@ -73,6 +73,12 @@ Raycast Notes (notes)
 - Store extensions are read from `~/.config/raycast/extensions`. An extension that declares AI tools is listed with its "Ask" command, marked `?` because it is inferred from the extension's manifest.
 - A built-in value that cannot be read without running Raycast is kept in the list and marked `?`.
 
+## Use with an AI agent
+
+An [Agent Skills](https://agentskills.io) skill for AI coding agents ships in [`skills/raycast-hide-pro`](skills/raycast-hide-pro/SKILL.md) and in the npm package. It walks the agent through `doctor`, `scan --pro-only` and `apply --dry-run`, and has it ask you before `apply` or `undo` changes anything.
+
+To install it, copy the `skills/raycast-hide-pro` folder into your agent's skills directory, for example `~/.claude/skills/` for Claude Code.
+
 ## Development
 
 ```sh

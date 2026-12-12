@@ -9,6 +9,7 @@
   "files": [
     "bin/",
     "lib/",
+    "skills/",
     "LICENSE",
     "README.md",
     "CHANGELOG.md"
