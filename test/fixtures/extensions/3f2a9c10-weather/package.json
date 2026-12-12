@@ -1,0 +1,12 @@
+{
+  "name": "weather-demo",
+  "title": "Weather Demo",
+  "description": "Fixture store extension with commands and AI tools.",
+  "commands": [
+    { "name": "forecast", "title": "Show Forecast", "subtitle": "Weather Demo", "mode": "view" },
+    { "name": "refresh", "title": "Refresh Weather", "mode": "no-view" }
+  ],
+  "tools": [
+    { "name": "get-forecast", "title": "Get Forecast", "description": "Returns the forecast for a city." }
+  ]
+}
