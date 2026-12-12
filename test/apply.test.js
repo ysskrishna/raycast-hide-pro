@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { availableDriver, createFakeDriver } from '../lib/apply/driver.js';
 import { buildPlan } from '../lib/apply/plan.js';
 import { applyPlan, ReadError, undoState } from '../lib/apply/run.js';
-import { createSettingsDriver } from '../lib/apply/settings-driver.js';
+import { createSettingsDriver, runScript } from '../lib/apply/settings-driver.js';
 import { readState, writeState } from '../lib/state.js';
 
 const tempState = async () => join(await mkdtemp(join(tmpdir(), 'raycast-hide-pro-')), 'state.json');
@@ -208,4 +208,51 @@ test('the Settings driver explains missing access, retries reads, reuses a fresh
   assert.equal(calls.length, count);
   await driver.close();
   assert.equal(calls.at(-1)[0], 'close');
+
+  // cancel waits for the script process itself to exit, also one that takes
+  // its time after SIGTERM or ignores it, so close and the lock release that
+  // follow it never overlap a running script.
+  const dir = await mkdtemp(join(tmpdir(), 'raycast-hide-pro-'));
+  const cases = [
+    { onTerm: 'setTimeout(() => process.exit(0), 300)', killAfterMs: 2000, exits: true },
+    { onTerm: '{}', killAfterMs: 200, exits: false },
+  ];
+  for (const { onTerm, killAfterMs, exits } of cases) {
+    const marker = join(dir, 'exited');
+    const ready = join(dir, 'ready');
+    const child = [
+      process.execPath,
+      '-e',
+      `const fs = require('fs');
+       process.on('exit', () => fs.writeFileSync(${JSON.stringify(marker)}, 'yes'));
+       process.on('SIGTERM', () => ${onTerm});
+       fs.writeFileSync(${JSON.stringify(ready)}, String(process.pid));
+       setInterval(() => {}, 1000);`,
+    ];
+    const slow = createSettingsDriver({
+      run: (action, input, opts) => runScript(action, input, { ...opts, command: child, killAfterMs }),
+    });
+    const order = [];
+    const pending = slow.setEnabled(cmd, false).catch((error) => order.push(error.message));
+    const pid = await waitFor(() => readFile(ready, 'utf8'));
+    await slow.cancel();
+    order.push('cancelled');
+    await pending;
+    assert.throws(() => process.kill(Number(pid), 0), { code: 'ESRCH' });
+    assert.deepEqual(order, ['Raycast Settings: the run was stopped', 'cancelled']);
+    // It exited by itself, not by SIGKILL, when it acknowledged SIGTERM.
+    if (exits) assert.equal(await readFile(marker, 'utf8'), 'yes');
+  }
 });
+
+// Polls fn until it resolves, for up to 5s.
+async function waitFor(fn) {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (i === 100) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+}
