@@ -3,9 +3,10 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createFakeDriver } from '../lib/apply/driver.js';
+import { availableDriver, createFakeDriver } from '../lib/apply/driver.js';
 import { buildPlan } from '../lib/apply/plan.js';
 import { applyPlan, undoState } from '../lib/apply/run.js';
+import { createSettingsDriver } from '../lib/apply/settings-driver.js';
 import { readState, writeState } from '../lib/state.js';
 
 const tempState = async () => join(await mkdtemp(join(tmpdir(), 'raycast-hide-pro-')), 'state.json');
@@ -121,4 +122,31 @@ test('an interrupted apply keeps its record, and undo turns it back on only when
   const untouched = createFakeDriver({ onSet: () => assert.fail('must not toggle') });
   await assert.rejects(applyPlan({ plan, driver: untouched, path: await tempState(), save: boom }), /boom/);
   assert.deepEqual(untouched.disabledIds(), []);
+});
+
+test('the Settings driver explains missing access and reuses a fresh read', async () => {
+  assert.equal((await availableDriver({ platform: 'linux', env: {} })).reason, 'it needs macOS');
+
+  const calls = [];
+  let permission = { trusted: false, running: true };
+  const run = async (action, input) => {
+    calls.push([action, input]);
+    if (action === 'permission') return permission;
+    if (action === 'is-enabled') return { enabled: true };
+    return { ok: true, message: 'open' };
+  };
+  const driver = createSettingsDriver({ run });
+  const status = await driver.check();
+  assert.equal(status.ok, false);
+  assert.match(status.message, /System Settings > Privacy & Security > Accessibility/);
+  assert.deepEqual(calls.map(([action]) => action), ['permission']);
+  permission = { trusted: true, running: true };
+  assert.deepEqual(await driver.check(), { ok: true, message: 'open' });
+
+  const cmd = { extension: 'ai', extensionTitle: 'AI', command: 'chat', title: 'AI Chat' };
+  await driver.isEnabled(cmd);
+  await driver.setEnabled(cmd, false);
+  await driver.setEnabled(cmd, false);
+  const sets = calls.filter(([action]) => action === 'set-enabled').map(([, input]) => input.current);
+  assert.deepEqual(sets, [true, undefined]);
 });

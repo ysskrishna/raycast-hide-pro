@@ -197,12 +197,11 @@ function formatPlan(raycast, plan) {
   return lines.join('\n');
 }
 
-// No driver can toggle Raycast commands yet, so apply and undo stop here.
-function requireDriver() {
-  const driver = availableDriver();
+async function requireDriver() {
+  const { driver, reason } = await availableDriver();
   if (!driver) {
     console.error(
-      'Applying and undoing changes is not available yet.\n' +
+      `Cannot change Raycast settings here: ${reason}.\n` +
         'Run `raycast-hide-pro apply --dry-run` to preview what apply would disable.',
     );
   }
@@ -217,7 +216,7 @@ async function checkDriver(driver) {
 
 async function apply(values) {
   const dryRun = values['dry-run'];
-  const driver = dryRun ? null : requireDriver();
+  const driver = dryRun ? null : await requireDriver();
   if (!dryRun && !driver) return 1;
 
   const report = await buildReport(values);
@@ -258,7 +257,7 @@ function reportUnresolved(entries) {
 }
 
 async function undo(values) {
-  const driver = requireDriver();
+  const driver = await requireDriver();
   if (!driver) return 1;
   const state = await readState();
   if (state.disabled.length === 0) {
