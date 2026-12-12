@@ -390,6 +390,34 @@ async function doctor(values) {
   } catch (error) {
     check(false, `Could not read ${dir}: ${error.message}`);
   }
+
+  try {
+    const { disabled } = await readState();
+    const pending = disabled.filter((entry) => entry.pending).length;
+    check(
+      true,
+      `State file ${statePath()}: ${commands(disabled.length)} disabled by raycast-hide-pro` +
+        (pending > 0 ? `, ${pending} from an interrupted apply` : ''),
+    );
+  } catch (error) {
+    check(false, error.message);
+  }
+
+  const { driver } = await availableDriver();
+  if (driver?.permission) {
+    try {
+      const { trusted } = await driver.permission();
+      check(
+        trusted,
+        trusted
+          ? 'This terminal has Accessibility permission (needed by apply and undo)'
+          : 'This terminal has no Accessibility permission, which apply and undo need.' +
+              ' Allow it in System Settings > Privacy & Security > Accessibility.',
+      );
+    } catch (error) {
+      check(false, error.message);
+    }
+  }
   return failed ? 1 : 0;
 }
 
