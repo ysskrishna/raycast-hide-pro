@@ -9,7 +9,7 @@ import { applyPlan, DriverError, undoState } from '../lib/apply/run.js';
 import { loadBuiltins } from '../lib/builtins.js';
 import { locate, UnsupportedError } from '../lib/locate.js';
 import { proReason } from '../lib/pro-rule.js';
-import { readState, statePath } from '../lib/state.js';
+import { readState, StateError, statePath } from '../lib/state.js';
 import { defaultExtensionsDir, loadStoreExtensions } from '../lib/store.js';
 
 const { version: VERSION } = JSON.parse(
@@ -322,7 +322,7 @@ async function main(argv) {
       console.error(error.message);
       return 2;
     }
-    if (error instanceof UnsupportedError || error instanceof DriverError) {
+    if (error instanceof UnsupportedError || error instanceof DriverError || error instanceof StateError) {
       console.error(error.message);
       return 1;
     }
