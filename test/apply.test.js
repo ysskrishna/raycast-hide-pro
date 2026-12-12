@@ -49,42 +49,76 @@ test('apply records what it disabled and undo restores exactly that', async () =
   assert.deepEqual((await readState(path)).disabled, []);
 });
 
-test('a change that fails halfway stays in the state file for undo', async () => {
+test('an interrupted apply keeps its record, and undo turns it back on only when asked', async () => {
   const plan = buildPlan(report, { include: ['ai/chat'] });
   const boom = () => {
     throw new Error('boom');
   };
-  const failures = {
-    'verification read throws': (state) => ({ onRead: () => state.toggled && boom() }),
-    'setEnabled throws after toggling': () => ({ afterSet: boom }),
-    'state write after the change fails': (state) => ({ save: (...args) => (state.toggled ? boom() : writeState(...args)) }),
-  };
-  for (const [name, failure] of Object.entries(failures)) {
+  const pending = async (path) => (await readState(path)).disabled.map((e) => [e.command, e.pending]);
+  // Runs apply with one failure injected, then stops failing and clears the
+  // record of driver changes.
+  const interrupt = async (failure) => {
     const path = await tempState();
-    const state = { failing: true, toggled: false };
-    const { save, ...hooks } = failure(state);
-    const guard = (hook) => hook && ((...args) => state.failing && hook(...args));
+    const ctl = { failing: true, toggled: false, sets: [] };
+    const { save, ...hooks } = failure(ctl);
+    const guard = (hook) => (...args) => ctl.failing && hook?.(...args);
     const driver = createFakeDriver({
       onRead: guard(hooks.onRead),
+      onSet: async (...args) => {
+        ctl.sets.push(args);
+        await guard(hooks.onSet)(...args);
+      },
       afterSet: async (...args) => {
-        state.toggled = true;
-        await guard(hooks.afterSet)?.(...args);
+        ctl.toggled = true;
+        await guard(hooks.afterSet)(...args);
       },
     });
-    const run = applyPlan({ plan, driver, raycastVersion: '2.16.2.0', path, ...(save && { save }) });
-    await assert.rejects(run, /boom/, name);
-    assert.deepEqual(driver.disabledIds(), ['ai/chat'], name);
-    assert.deepEqual((await readState(path)).disabled.map((e) => [e.command, e.pending]), [['chat', true]], name);
+    await assert.rejects(applyPlan({ plan, driver, path, ...(save && { save }) }), /boom/);
+    assert.deepEqual(await pending(path), [['chat', true]]);
+    ctl.failing = false;
+    ctl.sets.length = 0;
+    return { path, driver, ctl };
+  };
 
-    state.failing = false;
+  const failures = {
+    'verification read throws': (ctl) => ({ onRead: () => ctl.toggled && boom() }),
+    'setEnabled throws after toggling': () => ({ afterSet: boom }),
+    'state write after the change fails': (ctl) => ({ save: (...args) => (ctl.toggled ? boom() : writeState(...args)) }),
+    // The tool never changed it, then the user turned it off by hand.
+    'setEnabled throws before toggling': () => ({ onSet: boom, userTurnsOff: true }),
+  };
+  for (const [name, failure] of Object.entries(failures)) {
+    const { path, driver, ctl } = await interrupt(failure);
+    if (failure(ctl).userTurnsOff) {
+      assert.deepEqual(driver.disabledIds(), [], name);
+      await driver.setEnabled(plan.commands[0], false);
+      ctl.sets.length = 0;
+    }
+    assert.deepEqual(driver.disabledIds(), ['ai/chat'], name);
+
+    // Off with a pending record is unresolved: apply neither claims nor touches it.
+    const applied = await applyPlan({ plan, driver, path });
+    assert.deepEqual([applied.disabled, applied.unresolved.map((e) => e.command)], [[], ['chat']], name);
     const undone = await undoState({ driver, path });
-    assert.deepEqual(undone.enabled.map((cmd) => cmd.command), ['chat'], name);
-    assert.deepEqual(driver.disabledIds(), [], name);
-    assert.deepEqual((await readState(path)).disabled, [], name);
+    assert.deepEqual([undone.enabled, undone.unresolved.map((e) => e.command)], [[], ['chat']], name);
+    assert.deepEqual([ctl.sets, await pending(path)], [[], [['chat', true]]], name);
+
+    const forced = await undoState({ driver, path, includeUnresolved: true });
+    assert.deepEqual(forced.enabled.map((e) => e.command), ['chat'], name);
+    assert.deepEqual([driver.disabledIds(), await pending(path)], [[], []], name);
   }
 
+  // A pending command that is still on was never changed: the record is dropped.
+  const { path, driver, ctl } = await interrupt(() => ({ onSet: boom }));
+  assert.deepEqual(await undoState({ driver, path }), { enabled: [], unresolved: [] });
+  assert.deepEqual([ctl.sets, await pending(path)], [[], []]);
+  const rerun = await interrupt(() => ({ onSet: boom }));
+  const applied = await applyPlan({ plan, driver: rerun.driver, path: rerun.path });
+  assert.deepEqual(applied.disabled.map((e) => e.command), ['chat']);
+  assert.deepEqual(await pending(rerun.path), [['chat', undefined]]);
+
   // If the pending entry cannot be saved, nothing is changed at all.
-  const driver = createFakeDriver({ onSet: () => assert.fail('must not toggle') });
-  await assert.rejects(applyPlan({ plan, driver, path: await tempState(), save: boom }), /boom/);
-  assert.deepEqual(driver.disabledIds(), []);
+  const untouched = createFakeDriver({ onSet: () => assert.fail('must not toggle') });
+  await assert.rejects(applyPlan({ plan, driver: untouched, path: await tempState(), save: boom }), /boom/);
+  assert.deepEqual(untouched.disabledIds(), []);
 });

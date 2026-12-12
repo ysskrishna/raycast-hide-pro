@@ -22,7 +22,7 @@ Lists Raycast commands that need Raycast Pro. Independent tool, not affiliated w
 Usage:
   raycast-hide-pro scan [--json] [--pro-only]
   raycast-hide-pro apply [--dry-run] [--include <sel>]... [--exclude <sel>]... [--all-unknown] [--json]
-  raycast-hide-pro undo
+  raycast-hide-pro undo [--include-unresolved]
   raycast-hide-pro doctor
 
 Options:
@@ -33,6 +33,7 @@ Options:
   --exclude <sel>        Leave out commands matching sel (repeatable)
                          sel is an extension key (ai) or extension/command (ai/openAiChat)
   --all-unknown          Also plan Pro commands marked ? (inferred, not confirmed)
+  --include-unresolved   Also re-enable commands an interrupted apply may have turned off
   --bundle <path>        Read this backend bundle instead of locating Raycast.app
   --extensions-dir <dir> Read store extensions from this folder
                          (default: ~/.config/raycast/extensions)
@@ -46,6 +47,7 @@ const OPTIONS = {
   include: { type: 'string', multiple: true, default: [] },
   exclude: { type: 'string', multiple: true, default: [] },
   'all-unknown': { type: 'boolean', default: false },
+  'include-unresolved': { type: 'boolean', default: false },
   bundle: { type: 'string' },
   'extensions-dir': { type: 'string' },
   help: { type: 'boolean', short: 'h', default: false },
@@ -239,10 +241,23 @@ async function apply(values) {
       (off > 0 ? ` ${commands(off)} ${off === 1 ? 'was' : 'were'} already off and stay as they are.` : '') +
       `\nRun \`raycast-hide-pro undo\` to turn them back on.`,
   );
+  reportUnresolved(result.unresolved);
   return 0;
 }
 
-async function undo() {
+// Commands an interrupted apply recorded as pending that are now off: the tool
+// cannot tell whether it or the user turned them off, so it leaves them alone.
+function reportUnresolved(entries) {
+  if (entries.length === 0) return;
+  console.error(
+    `\nLeft ${commands(entries.length)} as ${entries.length === 1 ? 'it is' : 'they are'}: an interrupted apply` +
+      ' may have turned them off, or you did:\n' +
+      entries.map((entry) => `  ${entry.extensionTitle ?? entry.extension} > ${entry.title}`).join('\n') +
+      '\nRun `raycast-hide-pro undo --include-unresolved` to turn them back on.',
+  );
+}
+
+async function undo(values) {
   const driver = requireDriver();
   if (!driver) return 1;
   const state = await readState();
@@ -251,8 +266,9 @@ async function undo() {
     return 0;
   }
   if (!(await checkDriver(driver))) return 1;
-  const { enabled } = await undoState({ driver });
+  const { enabled, unresolved } = await undoState({ driver, includeUnresolved: values['include-unresolved'] });
   console.log(`Re-enabled ${commands(enabled.length)} that raycast-hide-pro had disabled.`);
+  reportUnresolved(unresolved);
   return 0;
 }
 
@@ -315,7 +331,7 @@ async function main(argv) {
   try {
     if (command === 'scan') return await scan(values);
     if (command === 'apply') return await apply(values);
-    if (command === 'undo') return await undo();
+    if (command === 'undo') return await undo(values);
     if (command === 'doctor') return await doctor(values);
   } catch (error) {
     if (error instanceof PlanError) {
