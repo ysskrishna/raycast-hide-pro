@@ -41,7 +41,7 @@ Show the preview. It changes nothing.
 ### 3. Confirm
 Ask the user to confirm the exact `apply` command from the preview. Before they answer, tell them:
 - `apply` needs macOS Accessibility permission for the terminal app that runs it, and macOS may ask for it.
-- Do not use the Mac while `apply` runs; it works through Raycast's settings and input during the run can interfere.
+- Keep hands off the mouse and keyboard until `apply` finishes. It drives Raycast's own windows, moves the pointer and sends clicks and key presses, a few seconds per command, and input during the run can interfere. The same holds for `undo`.
 
 Stop here if the user does not say yes.
 
@@ -60,12 +60,13 @@ If `apply` or `undo` lists unresolved commands, explain the notice: an earlier r
 - Hiding `?` commands by default. Add `--all-unknown` only when the user asks.
 - Offering `--include-unresolved` without explaining what unresolved means.
 - Suggesting a way to get Pro features without a Pro plan. This tool only hides commands.
+- Treating the Pro list as final. It follows how Raycast 2.16 marks Pro commands; a Raycast update can add Pro commands or mark them differently. After an update, run `scan` again and offer a new dry run and `apply` for the new ones.
 
 ## Checklist
 
 - [ ] `doctor` passes
 - [ ] Pro list shown, with `?` explained
 - [ ] Dry-run preview shown with the user's include and exclude choices
-- [ ] Accessibility permission and "do not use the Mac" explained before apply
+- [ ] Accessibility permission and "hands off the mouse and keyboard" explained before apply
 - [ ] User confirmed the exact `apply` or `undo` command
 - [ ] Result reported, including any unresolved commands
