@@ -11,7 +11,7 @@ A command-line tool for macOS that lists every Raycast extension and command, ma
 
 raycast-hide-pro is an independent tool, not affiliated with or endorsed by Raycast. It reads the files of the Raycast app installed on your Mac and works only with your own Raycast settings. It does not modify Raycast, read its databases or keys, or change what your plan includes.
 
-> Status: in development. The `scan` command lands first; hiding commands follows.
+> Status: in development. `scan` and `apply --dry-run` work today; `apply` and `undo` are not available yet and exit with a message saying so.
 
 ## Features
 
@@ -19,6 +19,8 @@ raycast-hide-pro is an independent tool, not affiliated with or endorsed by Rayc
 | --- | --- |
 | `scan` | Lists built-in and store extensions with their commands, Pro ones marked. Read-only. |
 | `doctor` | Checks Node.js, macOS, the Raycast version and that the bundle can be read. |
+| `apply --dry-run` | Shows which Pro commands `apply` would disable. Changes nothing. |
+| `undo` | Re-enables only the commands this tool disabled. |
 
 ## Installation
 
@@ -35,7 +37,18 @@ raycast-hide-pro scan              # table grouped by extension, Pro commands ma
 raycast-hide-pro scan --pro-only   # only commands that need Raycast Pro
 raycast-hide-pro scan --json       # machine-readable report
 raycast-hide-pro doctor            # check Node, macOS, Raycast version and bundle
+raycast-hide-pro apply --dry-run   # list the Pro commands apply would disable
+raycast-hide-pro apply --dry-run --exclude ai --include notes/create
+raycast-hide-pro apply --dry-run --all-unknown   # also include commands marked ?
+raycast-hide-pro undo              # re-enable what apply disabled
+raycast-hide-pro undo --include-unresolved   # also re-enable commands an interrupted apply left unresolved
 ```
+
+`--include` and `--exclude` take an extension key (`ai`) or an extension and command key (`notes/create`), as shown by `scan`, and can be repeated. Commands marked `?` are left out unless `--all-unknown` is given.
+
+`apply` records each command it disables, with the Raycast version, in `~/.config/raycast-hide-pro/state.json`. `undo` re-enables only the commands listed there, so commands you turned off yourself stay off.
+
+`apply` saves each command to the state file before changing it. If a run is interrupted and a saved command is still on, the entry is dropped. If it is off, raycast-hide-pro cannot tell whether it or you turned it off, so `apply` and `undo` leave it off, keep the entry and list it. Run `raycast-hide-pro undo --include-unresolved` to turn those commands back on too.
 
 Raycast is looked up in `/Applications` and `~/Applications`, then through Spotlight if it is installed somewhere else.
 

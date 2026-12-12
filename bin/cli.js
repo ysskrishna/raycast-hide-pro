@@ -1,11 +1,15 @@
 #!/usr/bin/env node
-// raycast-hide-pro: list Raycast commands that need Raycast Pro.
+// raycast-hide-pro: list Raycast commands that need Raycast Pro, and plan hiding them.
 
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { availableDriver } from '../lib/apply/driver.js';
+import { buildPlan, PlanError } from '../lib/apply/plan.js';
+import { applyPlan, DriverError, undoState } from '../lib/apply/run.js';
 import { loadBuiltins } from '../lib/builtins.js';
 import { locate, UnsupportedError } from '../lib/locate.js';
 import { proReason } from '../lib/pro-rule.js';
+import { readState, StateError, statePath } from '../lib/state.js';
 import { defaultExtensionsDir, loadStoreExtensions } from '../lib/store.js';
 
 const { version: VERSION } = JSON.parse(
@@ -17,11 +21,19 @@ Lists Raycast commands that need Raycast Pro. Independent tool, not affiliated w
 
 Usage:
   raycast-hide-pro scan [--json] [--pro-only]
+  raycast-hide-pro apply [--dry-run] [--include <sel>]... [--exclude <sel>]... [--all-unknown] [--json]
+  raycast-hide-pro undo [--include-unresolved]
   raycast-hide-pro doctor
 
 Options:
-  --json                 Print the scan as JSON
+  --json                 Print JSON (scan and apply --dry-run)
   --pro-only             Only list commands that need Raycast Pro
+  --dry-run              Show what apply would disable and change nothing
+  --include <sel>        Only plan commands matching sel (repeatable)
+  --exclude <sel>        Leave out commands matching sel (repeatable)
+                         sel is an extension key (ai) or extension/command (ai/openAiChat)
+  --all-unknown          Also plan Pro commands marked ? (inferred, not confirmed)
+  --include-unresolved   Also re-enable commands an interrupted apply may have turned off
   --bundle <path>        Read this backend bundle instead of locating Raycast.app
   --extensions-dir <dir> Read store extensions from this folder
                          (default: ~/.config/raycast/extensions)
@@ -31,6 +43,11 @@ Options:
 const OPTIONS = {
   json: { type: 'boolean', default: false },
   'pro-only': { type: 'boolean', default: false },
+  'dry-run': { type: 'boolean', default: false },
+  include: { type: 'string', multiple: true, default: [] },
+  exclude: { type: 'string', multiple: true, default: [] },
+  'all-unknown': { type: 'boolean', default: false },
+  'include-unresolved': { type: 'boolean', default: false },
   bundle: { type: 'string' },
   'extensions-dir': { type: 'string' },
   help: { type: 'boolean', short: 'h', default: false },
@@ -114,10 +131,14 @@ function filterProOnly(report) {
   return { ...report, extensions };
 }
 
+function raycastLine(raycast) {
+  return raycast.version ? `Raycast ${raycast.version} (${raycast.appPath})` : `Bundle ${raycast.bundlePath}`;
+}
+
 function formatTable(report) {
   const { raycast, summary } = report;
   const lines = [];
-  lines.push(raycast.version ? `Raycast ${raycast.version} (${raycast.appPath})` : `Bundle ${raycast.bundlePath}`);
+  lines.push(raycastLine(raycast));
   lines.push(
     `${summary.extensions} extensions, ${summary.commands} commands, ${summary.proCommands} need Raycast Pro` +
       ` (${summary.hiddenCommands} hidden or unavailable commands skipped)`,
@@ -147,6 +168,107 @@ async function scan(values) {
   let report = await buildReport(values);
   if (values['pro-only']) report = filterProOnly(report);
   console.log(values.json ? JSON.stringify(report, null, 2) : formatTable(report));
+  return 0;
+}
+
+function commands(count) {
+  return `${count} ${count === 1 ? 'command' : 'commands'}`;
+}
+
+function formatPlan(raycast, plan) {
+  const count = plan.commands.length;
+  const lines = [raycastLine(raycast), `Would disable ${commands(count)} that ${count === 1 ? 'needs' : 'need'} Raycast Pro:`];
+  const titleWidth = Math.max(20, ...plan.commands.map((cmd) => cmd.title.length));
+  let group;
+  for (const cmd of plan.commands) {
+    if (cmd.extension !== group) {
+      group = cmd.extension;
+      lines.push('', `${cmd.extensionTitle} (${cmd.extension})`);
+    }
+    const detail = [cmd.proReason, cmd.unknown ? '?' : ''].filter(Boolean).join(' ');
+    lines.push(`  ${cmd.title.padEnd(titleWidth)}  ${detail}`.trimEnd());
+  }
+  if (plan.skippedUnknown.length > 0) {
+    lines.push(
+      '',
+      `Skipped ${plan.skippedUnknown.length} Pro ${plan.skippedUnknown.length === 1 ? 'command' : 'commands'} marked ? (inferred, not confirmed); add --all-unknown to include them.`,
+    );
+  }
+  return lines.join('\n');
+}
+
+// No driver can toggle Raycast commands yet, so apply and undo stop here.
+function requireDriver() {
+  const driver = availableDriver();
+  if (!driver) {
+    console.error(
+      'Applying and undoing changes is not available yet.\n' +
+        'Run `raycast-hide-pro apply --dry-run` to preview what apply would disable.',
+    );
+  }
+  return driver;
+}
+
+async function checkDriver(driver) {
+  const status = await driver.check();
+  if (!status.ok) console.error(`Cannot change Raycast settings (${driver.name}): ${status.message}`);
+  return status.ok;
+}
+
+async function apply(values) {
+  const dryRun = values['dry-run'];
+  const driver = dryRun ? null : requireDriver();
+  if (!dryRun && !driver) return 1;
+
+  const report = await buildReport(values);
+  const plan = buildPlan(report, {
+    include: values.include,
+    exclude: values.exclude,
+    allUnknown: values['all-unknown'],
+  });
+  if (values.json) console.log(JSON.stringify({ raycast: report.raycast, plan }, null, 2));
+  else console.log(formatPlan(report.raycast, plan));
+  if (dryRun) {
+    if (!values.json) console.log('\nDry run: nothing was changed.');
+    return 0;
+  }
+
+  if (!(await checkDriver(driver))) return 1;
+  const result = await applyPlan({ plan, driver, raycastVersion: report.raycast.version });
+  const off = result.alreadyDisabled.length;
+  console.log(
+    `\nDisabled ${commands(result.disabled.length)}.` +
+      (off > 0 ? ` ${commands(off)} ${off === 1 ? 'was' : 'were'} already off and stay as they are.` : '') +
+      `\nRun \`raycast-hide-pro undo\` to turn them back on.`,
+  );
+  reportUnresolved(result.unresolved);
+  return 0;
+}
+
+// Commands an interrupted apply recorded as pending that are now off: the tool
+// cannot tell whether it or the user turned them off, so it leaves them alone.
+function reportUnresolved(entries) {
+  if (entries.length === 0) return;
+  console.error(
+    `\nLeft ${commands(entries.length)} as ${entries.length === 1 ? 'it is' : 'they are'}: an interrupted apply` +
+      ' may have turned them off, or you did:\n' +
+      entries.map((entry) => `  ${entry.extensionTitle ?? entry.extension} > ${entry.title}`).join('\n') +
+      '\nRun `raycast-hide-pro undo --include-unresolved` to turn them back on.',
+  );
+}
+
+async function undo(values) {
+  const driver = requireDriver();
+  if (!driver) return 1;
+  const state = await readState();
+  if (state.disabled.length === 0) {
+    console.log(`Nothing to undo: ${statePath()} lists no commands disabled by raycast-hide-pro.`);
+    return 0;
+  }
+  if (!(await checkDriver(driver))) return 1;
+  const { enabled, unresolved } = await undoState({ driver, includeUnresolved: values['include-unresolved'] });
+  console.log(`Re-enabled ${commands(enabled.length)} that raycast-hide-pro had disabled.`);
+  reportUnresolved(unresolved);
   return 0;
 }
 
@@ -208,9 +330,15 @@ async function main(argv) {
   }
   try {
     if (command === 'scan') return await scan(values);
+    if (command === 'apply') return await apply(values);
+    if (command === 'undo') return await undo(values);
     if (command === 'doctor') return await doctor(values);
   } catch (error) {
-    if (error instanceof UnsupportedError) {
+    if (error instanceof PlanError) {
+      console.error(error.message);
+      return 2;
+    }
+    if (error instanceof UnsupportedError || error instanceof DriverError || error instanceof StateError) {
       console.error(error.message);
       return 1;
     }

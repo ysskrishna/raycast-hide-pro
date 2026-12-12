@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { access, mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -50,4 +53,22 @@ test('scan fails on a bundle with no built-in extensions', async () => {
     assert.equal(error.code, 1, command);
     assert.match(error.stdout + error.stderr, /Unsupported Raycast bundle layout: found no built-in extensions/);
   }
+});
+
+test('apply --dry-run prints the plan; apply and undo stop without a driver', async () => {
+  const state = join(await mkdtemp(join(tmpdir(), 'raycast-hide-pro-')), 'state.json');
+  const env = { ...process.env, RAYCAST_HIDE_PRO_STATE: state };
+  const apply = [path('../bin/cli.js'), 'apply', ...args.slice(2)];
+
+  const { stdout } = await run(process.execPath, [...apply, '--dry-run', '--exclude', 'notes/create'], { env });
+  assert.match(stdout, /^Would disable 5 commands that need Raycast Pro:$/m);
+  assert.match(stdout, /^Skipped 2 Pro commands marked \?/m);
+  assert.doesNotMatch(stdout, /Create Note|Maybe Pro|Ask Weather Demo/);
+
+  for (const command of [apply, [path('../bin/cli.js'), 'undo']]) {
+    const error = await run(process.execPath, command, { env }).then(() => assert.fail('should fail'), (err) => err);
+    assert.equal(error.code, 1);
+    assert.match(error.stderr, /not available yet/);
+  }
+  await assert.rejects(access(state), { code: 'ENOENT' });
 });
