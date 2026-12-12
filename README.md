@@ -106,7 +106,7 @@ Raycast is looked up in `/Applications` and `~/Applications`, then through Spotl
 - **Raycast 2.x on macOS only.** Other major versions are refused. `apply` and `undo` are tested with Raycast 2.16 (2.16.2).
 - **Pro detection may drift.** The rules above match how Raycast 2.16 marks Pro commands. A later Raycast version can add Pro commands or mark them differently, so a command can be missed or marked wrongly. Check `scan` after updating Raycast.
 - **New Pro commands stay visible until you run `apply` again.** Raycast updates can add commands; re-run `raycast-hide-pro apply` after an update to hide them too. Commands already disabled stay disabled.
-- **`apply` and `undo` take over the mouse and keyboard.** They drive Raycast's own windows, move the pointer and send clicks and key presses, a few seconds per command. Keep your hands off until the run finishes; if another app comes to the front, the run stops and can be started again.
+- **`apply` and `undo` take over the mouse and keyboard.** They drive Raycast's own windows, move the pointer and send clicks and key presses, a few seconds per command. Keep your hands off until the run finishes. If another app comes to the front while a command's state is being read, the run brings Raycast back and tries again; if it comes to the front just before a click or key press, the run stops before sending it, and running the same command again finishes the rest (see [Troubleshooting](#troubleshooting)).
 
 ## Troubleshooting
 
