@@ -37,6 +37,8 @@ raycast-hide-pro scan --json       # machine-readable report
 raycast-hide-pro doctor            # check Node, macOS, Raycast version and bundle
 ```
 
+Raycast is looked up in `/Applications` and `~/Applications`, then through Spotlight if it is installed somewhere else.
+
 Sample output:
 
 ```text
