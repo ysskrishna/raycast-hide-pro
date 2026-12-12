@@ -18,7 +18,7 @@ raycast-hide-pro is an independent tool, not affiliated with or endorsed by Rayc
 | Command | What it does |
 | --- | --- |
 | `scan` | Lists built-in and store extensions with their commands, Pro ones marked. Read-only. |
-| `doctor` | Shows the Raycast version and bundle layout found on this Mac. |
+| `doctor` | Checks Node.js, macOS, the Raycast version and that the bundle can be read. |
 
 ## Installation
 
@@ -27,6 +27,38 @@ Requires macOS, Raycast 2.x, and Node.js 20 or newer.
 ```sh
 npx raycast-hide-pro scan
 ```
+
+## Usage
+
+```sh
+raycast-hide-pro scan              # table grouped by extension, Pro commands marked
+raycast-hide-pro scan --pro-only   # only commands that need Raycast Pro
+raycast-hide-pro scan --json       # machine-readable report
+raycast-hide-pro doctor            # check Node, macOS, Raycast version and bundle
+```
+
+Raycast is looked up in `/Applications` and `~/Applications`, then through Spotlight if it is installed somewhere else.
+
+Sample output:
+
+```text
+Raycast 2.16.2.0 (/Applications/Raycast.app)
+31 extensions, 289 commands, 72 need Raycast Pro (170 hidden or unavailable commands skipped)
+
+Raycast Notes (notes)
+       Raycast Notes
+       Search Notes
+  PRO  Create Note                     notes-limit
+  PRO  Create Daily Note               notes-limit
+  PRO  Ask Raycast Notes               ai-extension
+```
+
+### How commands are classified
+
+- Built-in commands come from the Raycast app bundle. Commands that Raycast hides from its settings, or that are internal, in development or for another platform, are skipped.
+- A command needs Raycast Pro when Raycast tags it with a Pro feature, when it is AI Chat or an AI extension ("Ask ...") command, or when it is Create Note or Create Daily Note, which are limited on the free plan.
+- Store extensions are read from `~/.config/raycast/extensions`. An extension that declares AI tools is listed with its "Ask" command, marked `?` because it is inferred from the extension's manifest.
+- A built-in value that cannot be read without running Raycast is kept in the list and marked `?`.
 
 ## Development
 

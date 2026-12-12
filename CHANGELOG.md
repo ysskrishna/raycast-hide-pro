@@ -10,3 +10,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Project scaffold: license, security policy, contribution templates, lint and test tooling, CI, and tag-based release workflows.
+- `scan` command: lists built-in and store extensions and their commands, marks the ones that need Raycast Pro, with `--json` and `--pro-only`.
+- `doctor` command: checks Node.js, macOS, the Raycast version and that its bundle can be read.
