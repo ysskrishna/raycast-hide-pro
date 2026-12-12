@@ -41,11 +41,14 @@ raycast-hide-pro apply --dry-run   # list the Pro commands apply would disable
 raycast-hide-pro apply --dry-run --exclude ai --include notes/create
 raycast-hide-pro apply --dry-run --all-unknown   # also include commands marked ?
 raycast-hide-pro undo              # re-enable what apply disabled
+raycast-hide-pro undo --include-unresolved   # also re-enable commands an interrupted apply left unresolved
 ```
 
 `--include` and `--exclude` take an extension key (`ai`) or an extension and command key (`notes/create`), as shown by `scan`, and can be repeated. Commands marked `?` are left out unless `--all-unknown` is given.
 
 `apply` records each command it disables, with the Raycast version, in `~/.config/raycast-hide-pro/state.json`. `undo` re-enables only the commands listed there, so commands you turned off yourself stay off.
+
+`apply` saves each command to the state file before changing it. If a run is interrupted and a saved command is still on, the entry is dropped. If it is off, raycast-hide-pro cannot tell whether it or you turned it off, so `apply` and `undo` leave it off, keep the entry and list it. Run `raycast-hide-pro undo --include-unresolved` to turn those commands back on too.
 
 Raycast is looked up in `/Applications` and `~/Applications`, then through Spotlight if it is installed somewhere else.
 

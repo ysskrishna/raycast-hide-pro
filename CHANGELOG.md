@@ -13,4 +13,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scan` command: lists built-in and store extensions and their commands, marks the ones that need Raycast Pro, with `--json` and `--pro-only`.
 - `doctor` command: checks Node.js, macOS, the Raycast version and that its bundle can be read.
 - `apply --dry-run`: lists the Pro commands that would be disabled, with `--include`, `--exclude` and `--all-unknown`.
-- `undo` command and a state file at `~/.config/raycast-hide-pro/state.json` that records what this tool disabled. `apply` and `undo` report that they are not available yet.
+- `undo` command and a state file at `~/.config/raycast-hide-pro/state.json` that records what this tool disabled. `undo --include-unresolved` also re-enables commands an interrupted `apply` may have turned off. `apply` and `undo` report that they are not available yet.
