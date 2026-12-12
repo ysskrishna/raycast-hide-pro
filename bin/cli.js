@@ -229,21 +229,25 @@ async function confirm(values, question) {
 }
 
 // Runs one change to Raycast while holding the lock. Raycast's windows are
-// closed at the end, also after an error or Ctrl-C.
+// closed at the end, also after an error, Ctrl-C or SIGTERM. On a signal the
+// running driver action is stopped first, so no change starts after it.
 async function withDriver(driver, change) {
   const release = await acquireLock(`${statePath()}.lock`);
-  let done = false;
-  const finish = async () => {
-    if (done) return;
-    done = true;
-    await driver.close?.().catch(() => {});
-    await release();
-  };
-  const interrupt = () => {
+  let finishing = null;
+  const finish = () =>
+    (finishing ??= (async () => {
+      await driver.close?.().catch(() => {});
+      await release();
+    })());
+  const interrupt = (signal) => {
     console.error('\nStopped. Closing Raycast windows.');
-    finish().finally(() => process.exit(130));
+    Promise.resolve(driver.cancel?.())
+      .catch(() => {})
+      .then(finish)
+      .finally(() => process.exit(signal === 'SIGTERM' ? 143 : 130));
   };
   process.once('SIGINT', interrupt);
+  process.once('SIGTERM', interrupt);
   try {
     console.log(
       '\nChanging Raycast settings. Keep your hands off the mouse and keyboard until this finishes:' +
@@ -257,6 +261,7 @@ async function withDriver(driver, change) {
     return await change();
   } finally {
     process.off('SIGINT', interrupt);
+    process.off('SIGTERM', interrupt);
     await finish();
   }
 }

@@ -135,14 +135,19 @@ test('undo can be limited to some of the disabled commands', async () => {
   assert.deepEqual((await readState(path)).disabled.map((entry) => entry.command), ['chat', 'create']);
 });
 
-test('the Settings driver explains missing access and reuses a fresh read', async () => {
+test('the Settings driver explains missing access, reuses a fresh read and can be stopped', async () => {
   assert.equal((await availableDriver({ platform: 'linux', env: {} })).reason, 'it needs macOS');
 
   const calls = [];
   let permission = { trusted: false, running: true };
-  const run = async (action, input) => {
+  const run = async (action, input, { signal } = {}) => {
     calls.push([action, input]);
     if (action === 'permission') return permission;
+    if (action === 'set-enabled' && input.enabled) {
+      // Stands for a script that runs until it is killed.
+      await new Promise((resolve) => signal.addEventListener('abort', resolve));
+      throw new Error('killed');
+    }
     if (action === 'is-enabled') return { enabled: true };
     return { ok: true, message: 'open' };
   };
@@ -160,4 +165,14 @@ test('the Settings driver explains missing access and reuses a fresh read', asyn
   await driver.setEnabled(cmd, false);
   const sets = calls.filter(([action]) => action === 'set-enabled').map(([, input]) => input.current);
   assert.deepEqual(sets, [true, undefined]);
+
+  // Stopping kills the running action, starts no other, and still closes.
+  const running = driver.setEnabled(cmd, true);
+  await driver.cancel();
+  await assert.rejects(running, /killed/);
+  const count = calls.length;
+  await assert.rejects(driver.isEnabled(cmd), /stopped/);
+  assert.equal(calls.length, count);
+  await driver.close();
+  assert.equal(calls.at(-1)[0], 'close');
 });
