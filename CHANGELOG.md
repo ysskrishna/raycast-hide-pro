@@ -15,5 +15,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `apply --dry-run`: lists the Pro commands that would be disabled, with `--include`, `--exclude` and `--all-unknown`.
 - `undo` command and a state file at `~/.config/raycast-hide-pro/state.json` that records what this tool disabled. `undo --include-unresolved` also re-enables commands an interrupted `apply` may have turned off.
 - `apply` and `undo` change Raycast through its launcher and Settings window with the macOS Accessibility API. They preview and ask before changing anything (`--yes` skips the question), hold a lock so two runs cannot overlap, and close Raycast's windows at the end. `undo` takes `--include` and `--exclude`.
+- `apply` and `undo` retry a command whose state cannot be read and, if it still cannot be read, leave it as it is, go on with the rest and list it at the end with exit status 1.
 - `doctor` checks the state file and the terminal's Accessibility permission.
 - Agent skill in `skills/raycast-hide-pro`, included in the npm package, that guides an AI agent through scanning, previewing, applying and undoing with the user's confirmation.
