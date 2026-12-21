@@ -1,6 +1,6 @@
 {
   "name": "raycast-hide-pro",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "List Raycast commands that need Raycast Pro and hide them for free users. Independent tool, not affiliated with Raycast.",
   "type": "module",
   "bin": {
