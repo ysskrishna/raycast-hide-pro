@@ -4,6 +4,8 @@
 [![GitHub release](https://img.shields.io/github/v/release/ysskrishna/raycast-hide-pro?label=release)](https://github.com/ysskrishna/raycast-hide-pro/releases)
 [![npm version](https://img.shields.io/npm/v/raycast-hide-pro.svg)](https://www.npmjs.com/package/raycast-hide-pro)
 [![npm downloads](https://img.shields.io/npm/dm/raycast-hide-pro.svg)](https://www.npmjs.com/package/raycast-hide-pro)
+[![Context7](https://img.shields.io/badge/Context7-docs-18181B)](https://context7.com/ysskrishna/raycast-hide-pro)
+[![Ask DeepWiki](https://img.shields.io/badge/DeepWiki-ask-18181B)](https://deepwiki.com/ysskrishna/raycast-hide-pro)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 [![Author site](https://img.shields.io/badge/author-ysskrishna.space-informational)](https://ysskrishna.space)
 
